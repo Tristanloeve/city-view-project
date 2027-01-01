@@ -45,6 +45,7 @@ struct plan {
 	std::vector<place> friends, foes; // camping ground, nearest first
 	std::vector<std::vector<place>> rails; // from the station outwards
 	std::vector<place> lane;      // where ships sail by
+	std::vector<place> lamps;     // along the streets
 	float wall_top = 0.f;
 	bool ramparts = false;        // earth rather than stone
 };

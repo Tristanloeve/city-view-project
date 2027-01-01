@@ -99,7 +99,7 @@ int main(int argc, char** argv) {
 				return 1;
 		}
 		auto file = bytes(base + ".city");
-		load = [&gl, file, p] { return gl.load(file.data(), file.size(), p[0], p[1], p[2], p[3], p[4]); };
+		load = [&gl, file, p] { return gl.load(file.data(), file.size(), p[0], p[1], p[2], p[3], p[4], {}); };
 		town.year = year_of(places.growth, now.people);
 	} else {
 		city_gen::site s;
@@ -110,7 +110,7 @@ int main(int argc, char** argv) {
 		auto t = city_gen::make(s);
 		load = [&gl, &nothing, t] {
 			auto pic = [](city_gen::picture const& i) { return picture{i.rgba.data(), i.size, i.size}; };
-			return gl.load(t.file.data(), t.file.size(), pic(t.land), pic(t.built), pic(t.mask), pic(t.far_land), picture{nothing, 1, 1});
+			return gl.load(t.file.data(), t.file.size(), pic(t.land), pic(t.built), pic(t.mask), pic(t.far_land), picture{nothing, 1, 1}, {});
 		};
 		places.fires = spots(t.places.fires);
 		places.bastions = spots(t.places.bastions);

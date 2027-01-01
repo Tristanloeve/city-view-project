@@ -4,7 +4,7 @@ name: City look
 on:
   workflow_dispatch:
   push:
-    paths: ['src/city/city_g*', 'src/city/city_light.*', 'src/city/city_life.*', 'tools/city_look/**', 'tools/city_gen/**', '.github/workflows/city-look.yml']
+    paths: ['src/city/city_g*', 'src/city/city_light.*', 'src/city/city_life.*', 'src/city/city_places.cpp', 'assets/city/*_lamps.txt', 'tools/city_look/**', 'tools/city_gen/**', '.github/workflows/city-look.yml']
 
 jobs:
   check:
@@ -75,3 +75,26 @@ jobs:
       with:
         name: city-look
         path: look
+
+  lights:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        list: [street_lights, copenhagen_lights]
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        sparse-checkout: |
+          assets/city
+          src/city
+          tools
+          dependencies/stb
+    - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglew-dev libglm-dev libglfw3-dev libgl1-mesa-dri xvfb xauth
+    - run: clang++ -std=c++20 -O2 -Wall -Wextra -I src/city -I /usr/include/GL -isystem dependencies/stb tools/city_look/city_lights.cpp src/city/city_gl.cpp src/city/city_light.cpp src/city/city_life.cpp src/city/city_places.cpp src/city/city_gen.cpp -pthread -lGLEW -lglfw -lGL -o city_lights
+    - run: mkdir pictures && xvfb-run -a ./city_lights assets/city pictures tools/city_look/${{ matrix.list }}.txt
+    - if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ matrix.list }}
+        path: pictures
