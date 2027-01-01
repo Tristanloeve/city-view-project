@@ -18,6 +18,7 @@ Work happens on the branch `city-view`.
 - `src/city/city_places.cpp` reads a real city's places file into such a `layout`.
 - `src/city/city_scene.*` connects it to the game: scene properties, input, and `look_around`, which reads the province into `happenings`. That only runs in `on_game_state_update` and when the view opens, never while drawing.
 - `src/city/city_gen.*` invents a town when there is no town file. It knows nothing about the game or the graphics, and returns the same bytes and pictures a baked town would have, plus a `plan` of the ground it kept free for what the game builds.
+- `src/city/city_size.hpp` says how far an invented town reaches for its number of townspeople.
 - `src/city/city_peoples.*` reads `assets/city/peoples.txt`, which says how each culture builds and where each religion worships. It knows nothing about the game.
 - Hooks: `game_scene.cpp` (`switch_scene`), `system_state.cpp` and `user_interactions.cpp` (mouse), `gui_province_window.cpp` (button), `assets/alice.gui`, `assets/alice.gfx`, `assets/localisation/en-US/alice.csv`.
 
@@ -150,7 +151,20 @@ To look at the prototype, run `npx http-server prototype` in the same folder and
 
 `town_year` in `city_scene.cpp` turns townspeople (everyone but farmers, labourers and slaves, times four) into the year the real city was that big, from the `people` lines in its places file. Before the first line and after the last the town stands still.
 
-Invented towns use `city_gen::year_of` instead: there a "year" is only a scale of size, from 800 to 1.5 million townspeople.
+Invented towns use `city_gen::year_of` instead: there a "year" is only a scale of size, from 800 to 4 million townspeople.
+
+`city_size.hpp` says how far an invented town reaches: 12,000 people on each square kilometre up to 100,000, and after that it fills up as well as spreads, as Copenhagen did. It stops spreading at 2 million and only gets taller from there. Roughly, before water and ragged edges:
+
+| Townspeople | From the market | People on a km² |
+| --- | --- | --- |
+| 20,000 | 0.7 km | 12,000 |
+| 100,000 | 1.6 km | 12,000 |
+| 200,000 | 1.9 km | 18,000 |
+| 500,000 | 2.3 km | 31,000 |
+| 1 million | 2.6 km | 47,000 |
+| 2 million | 3.0 km | 71,000 |
+
+The detailed ground is a square that reaches 3.4 km to each side, so a larger town would need a larger ground.
 
 ## Invented towns
 
