@@ -1,0 +1,45 @@
+# How the people of a province build, for invented towns. Read by src/city/city_peoples.cpp.
+#
+#   houses <way of building> <culture or culture group> ...
+#   faith <building at the market> <religion> ...
+#
+# The names are those of the game files: common/cultures.txt and common/religion.txt.
+# A culture goes before its group, so only the odd ones out need a mention of their own.
+# Names that only one of the base game, Divergences of Darkness (DoD) and HPM uses can stand side by side.
+# Ways of building: northern southern arab east_asian indian african new_world
+# Buildings at the market: church mosque temple pagoda none
+# In America and Oceania "northern" becomes "new_world" by itself.
+
+houses northern germanic beneluxian pan_swiss scandinavian finnougric british french baltic east_slavic
+houses northern hungarian_culture_group polish_culture_group czecho_slovak_culture_group west_slavic
+houses northern jewish_cultures
+houses northern siberian yakut mari mordvin komi udmurt chuvash bashkir   # wooden towns among the central Asians
+
+houses southern italian iberian south_slavic pan_romanian pan_albanian levantine
+houses southern latin_american_cultures latin_american italian_american
+houses southern sephardic
+houses southern mesoandean mayan nahua zapotec tarascan quechua aimara    # the towns of Mexico and the Andes
+
+houses arab arab semitic turko_semitic turkic iranian iranian_turanian central_asian
+houses arab north_caucasian_group caucasian tatar_group
+houses arab mizrahi syriac                                                # among the Jews and the Levantines
+houses arab berber tuareg maures                                          # some mods count them as West Africans
+houses arab pueblo                                                        # flat roofs of clay
+
+houses indian south_asian dravidian indo_iranian
+houses indian nepali parsi
+
+houses east_asian east_asian far_east_asian southeast_asian chinese oversea_chinese austronesian
+
+houses african west_african central_african east_african southern_african
+houses african oceanic polynesian hawaiian maori malagasy                 # DoD counts the last four as Austronesians
+houses african native_american native_north_american native_south_american
+
+houses new_world american_cultures neo_european_cultures african_diaspora_cultures boer_cultures
+houses new_world anglois_american burgundian_american scandinavian_american english_american
+
+faith church catholic protestant mormon orthodox coptic assyrian taiping
+faith mosque sunni shiite ibadi druze ismaili zaydi
+faith pagoda mahayana gelugpa theravada shinto
+faith temple hindu sikh jain inti                                         # a stepped tower suits the Incas too
+faith none animist fetishist jewish yazidi zoroastrian

@@ -42,6 +42,7 @@ list(APPEND ALICE_CORE_SOURCES_LIST
 	"${PROJECT_SOURCE_DIR}/src/city/city_places.cpp"
 	"${PROJECT_SOURCE_DIR}/src/city/city_scene.cpp"
 	"${PROJECT_SOURCE_DIR}/src/city/city_gen.cpp"
+	"${PROJECT_SOURCE_DIR}/src/city/city_peoples.cpp"
 	"${PROJECT_SOURCE_DIR}/src/graphics/stateless_render.cpp"
 	"${PROJECT_SOURCE_DIR}/src/lunasvg/graphics.cpp"
 	"${PROJECT_SOURCE_DIR}/src/lunasvg/lunasvg.cpp"
