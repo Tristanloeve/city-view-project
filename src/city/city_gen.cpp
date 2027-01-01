@@ -3,8 +3,10 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <initializer_list>
 #include <iterator>
 #include <thread>
+#include <utility>
 
 namespace city_gen {
 
@@ -282,11 +284,13 @@ struct heap { // everything inside one square kilometre
 	std::vector<vertex> v;
 	std::vector<uint32_t> ix;
 	life_span life;
+	float base = 0.f, lift = 0.f;                // height of the ground below, and of a terrace in between
+	city_land::relief const* drape = nullptr;    // set for walls that follow the ground instead
 
 	void push(point const& q, float nx, float ny, float nz, rgb c, std::array<uint8_t, 4> const& f) {
 		auto at = [](float m) { return int16_t(std::clamp(std::round(m * 20.f), -32760.f, 32760.f)); };
 		auto dir = [](float m) { return int8_t(std::clamp(m * 127.f, -127.f, 127.f)); };
-		v.push_back(vertex{{at(q.p.x - middle.x), at(q.z), at(middle.y - q.p.y), 0}, {life.from, life.to, life.when, 0}, {dir(nx), dir(nz), dir(-ny), 0}, {c.r, c.g, c.b, 255}, {f[0], f[1], f[2], f[3]}});
+		v.push_back(vertex{{at(q.p.x - middle.x), at(q.z + lift), at(middle.y - q.p.y), at(drape ? drape->at(q.p.x, q.p.y) : base)}, {life.from, life.to, life.when, 0}, {dir(nx), dir(nz), dir(-ny), 0}, {c.r, c.g, c.b, 255}, {f[0], f[1], f[2], f[3]}});
 	}
 	void quad(point const& a, point const& b, point const& c, point const& d, rgb colour, windows const& w = {}) {
 		float ux = b.p.x - a.p.x, uy = b.p.y - a.p.y, uz = b.z - a.z, vx = d.p.x - a.p.x, vy = d.p.y - a.p.y, vz = d.z - a.z;
@@ -424,6 +428,52 @@ void holy_place(heap& h, faith kind, frame const& f, float size, rgb wall, rgb r
 	}
 }
 
+// The castle on its hill, about 80 metres across, in the manner of the people who live below
+void castle(heap& h, style who, frame const& f, rgb wall, rgb roof, uint32_t seed) {
+	rgb stone = blend(wall, hex(0xa39a88), .65f);
+	bool flat = who == style::arab || who == style::indian || who == style::african, tiled = who == style::east_asian;
+	std::vector<vec> edge;
+	for(vec q : {vec{38.f, -12.f}, vec{34.f, 18.f}, vec{8.f, 31.f}, vec{-24.f, 27.f}, vec{-39.f, 4.f}, vec{-28.f, -25.f}, vec{8.f, -31.f}})
+		edge.push_back(f(q.x, q.y));
+	for(size_t i = 0; i < edge.size(); ++i) {
+		vec a = edge[i], b = edge[(i + 1) % edge.size()], in = left_of(unit(b - a)) * 2.6f;
+		h.box({a, b, b + in, a + in}, 0.f, 8.5f, stone, scaled(stone, .9f));
+		auto round = circle(a, 4.6f, flat || tiled ? 4 : 10, f.turn + pi * .25f);
+		h.box(round, 0.f, 13.f, scaled(stone, .96f), scaled(stone, .86f));
+		if(!flat)
+			h.sides(circle(a, 5.4f, tiled ? 4 : 10, f.turn + pi * .25f), 13.f, circle(a, .1f, tiled ? 4 : 10, f.turn + pi * .25f), tiled ? 17.f : 21.f, roof);
+	}
+	if(tiled) { // a tower of white storeys, each with its own roof
+		h.sides(ring(f.plot(-13.f, -11.f, 13.f, 11.f)), 0.f, ring(f.plot(-10.5f, -8.5f, 10.5f, 8.5f)), 8.f, scaled(stone, .85f));
+		float z = 8.f;
+		for(int32_t i = 0; i < 4; ++i) {
+			float x = 10.f - float(i) * 1.9f, y = 8.f - float(i) * 1.5f;
+			auto r = ring(f.plot(-x, -y, x, y));
+			h.sides(r, z, r, z + 5.2f, hex(0xe9e4d6), {4.4f, 1, seed + uint32_t(i), z + 4.5f});
+			h.sides(ring(f.plot(-x - 2.4f, -y - 2.4f, x + 2.4f, y + 2.4f)), z + 4.6f, ring(f.plot(-x * .72f, -y * .72f, x * .72f, y * .72f)), z + (i == 3 ? 10.f : 7.f), roof);
+			z += 6.f;
+		}
+		h.gable(f.plot(-30.f, 10.f, -12.f, 19.f), 5.f, 4.f, hex(0xe9e4d6), roof, {4.f, 1, seed + 9, 5.f});
+		return;
+	}
+	if(flat) { // courts and square towers behind high walls
+		rgb pale = blend(wall, hex(0xe8d6b0), .4f);
+		h.box(ring(f.plot(-22.f, -14.f, 12.f, 14.f)), 0.f, 14.f, pale, scaled(pale, .9f), {4.5f, 1, seed, 13.f});
+		h.box(ring(f.plot(-16.f, -8.f, 2.f, 8.f)), 14.f, 20.f, scaled(pale, 1.04f), scaled(pale, .92f), {4.5f, 1, seed + 1, 19.f});
+		for(float u : {-22.f, 12.f})
+			for(float v : {-14.f, 14.f})
+				h.box(ring(f.plot(u - 3.5f, v - 3.5f, u + 3.5f, v + 3.5f)), 0.f, 21.f, scaled(pale, .95f), scaled(pale, .85f));
+		if(who != style::african)
+			dome(h, f(-7.f, 0.f), 6.f, 20.f, hex(0xcfc3a6));
+		return;
+	}
+	auto keep = ring(f.plot(-20.f, -7.f, -6.f, 7.f));
+	h.sides(keep, 0.f, keep, 31.f, stone, {7.f, 1, seed, 29.f});
+	h.sides(ring(f.plot(-21.f, -8.f, -5.f, 8.f)), 31.f, circle(f(-13.f, 0.f), .1f, 4, f.turn + pi * 1.25f), who == style::southern ? 36.f : 45.f, roof);
+	h.gable(f.plot(-6.f, 8.f, 24.f, 20.f), 11.f, 6.f, wall, roof, {4.f, 1, seed + 1, 11.f});
+	h.gable(f.plot(0.f, -22.f, 22.f, -12.f), 9.f, 5.f, wall, roof, {4.f, 1, seed + 2, 9.f});
+}
+
 // ---------- pictures ----------
 
 struct canvas {
@@ -519,13 +569,33 @@ struct block {
 
 struct builder {
 	site const s;
-	look_of const look;
+	look_of look;
 	soil_of const soil;
 	dice d;
 	uint32_t const seed;
 
 	vec sea_dir, along; // out to sea, and along the shore
-	float shore = 0.f, river_at = 0.f, river_half = 0.f;
+	float shore = 0.f, river_at = 0.f, river_half = 0.f, side_of_river = 1.f;
+	form const kind;
+	vec axis{1.f, 0.f};      // the long way of the town
+	float longer = 1.f;      // how much longer and narrower than a round town
+	bool squarish = false;
+	float pull = .24f, pull_width = 170.f; // how eagerly people build along the roads
+	struct core { // where the town starts to grow, and how large it is by then
+		vec at;
+		float when = 0.f;
+	};
+	std::vector<core> cores{{}};
+	float knoll_high = 0.f;
+	vec knoll;               // the castle hill
+	struct pad { // ground that has to be level
+		vec at;
+		float flat, high;
+	};
+	std::vector<pad> pads;
+	std::vector<std::vector<float>> grade; // height of each railway, every grade_step metres
+	static constexpr float grade_step = 45.f;
+	city_land::relief hills;
 	float wall_radius = 0.f, wall_turn = 0.f;
 	int32_t bastions = 0;
 	shape square;
@@ -538,22 +608,36 @@ struct builder {
 	std::vector<uint32_t> earth_ix;
 	plan kept;
 
-	explicit builder(site const& where) : s(where), look(look_for(where.houses)), soil(soil_for(where.soil)), d(where.seed), seed(scramble(where.seed ^ 0x51ed270bu)) { }
+	explicit builder(site const& where) : s(where), look(look_for(where.houses)), soil(soil_for(where.soil)), d(where.seed), seed(scramble(where.seed ^ 0x51ed270bu)), kind(form_of(where)) {
+		if(s.land >= lie::hilly || kind == form::castle)
+			look.stone_walls = true; // ramparts and a moat need level ground
+	}
 
 	// ----- lie of the land -----
 
 	float to_sea(vec p) const { // metres of land left before the sea
 		if(!s.coast)
 			return 1e6f;
-		float v = dot(p, along);
-		float line = shore + 110.f * noise(v / 850.f, 3.f, seed) + 35.f * noise(v / 210.f, 7.f, seed) + 900.f * noise(v / 4200.f, 11.f, seed) * ramp(1200.f, 5000.f, std::abs(v));
-		return line - dot(p, sea_dir);
+		float v = dot(p, along), line = coastline(v), slope = (coastline(v + 15.f) - coastline(v - 15.f)) / 30.f;
+		return (line - dot(p, sea_dir)) / std::sqrt(1.f + slope * slope);
+	}
+	float coastline(float v) const { // how far out the shore lies, v metres along it
+		float away = std::abs(v), line = shore + 35.f * noise(v / 210.f, 7.f, seed) + 900.f * noise(v / 4200.f, 11.f, seed) * ramp(1200.f, 5000.f, away);
+		if(kind == form::harbour)
+			return line + 40.f * noise(v / 850.f, 3.f, seed) + 950.f * ramp(380.f, 1150.f, away); // two heads around a bay
+		if(kind == form::cape)
+			return line - 1700.f * ramp(330.f, 1500.f, away);
+		return line + 110.f * noise(v / 850.f, 3.f, seed);
 	}
 	float to_river(vec p) const {
 		if(!s.river)
 			return 1e6f;
 		float u = dot(p, sea_dir);
-		auto bed = [&](float q) { return river_at + 260.f * noise(q / 1300.f, 17.f, seed) + 60.f * noise(q / 380.f, 19.f, seed); };
+		auto bed = [&](float q) {
+			if(kind == form::bend) // comes past on one side and goes around the back
+				return river_at - side_of_river * 950.f * (1.f - std::exp(-q * q / (430.f * 430.f))) + 60.f * noise(q / 380.f, 19.f, seed);
+			return river_at + 260.f * noise(q / 1300.f, 17.f, seed) + 60.f * noise(q / 380.f, 19.f, seed);
+		};
 		float slope = (bed(u + 20.f) - bed(u - 20.f)) / 40.f;
 		return std::abs(dot(p, along) - bed(u)) / std::sqrt(1.f + slope * slope) - river_half * (1.f + .25f * noise(u / 500.f, 23.f, seed));
 	}
@@ -567,16 +651,189 @@ struct builder {
 				m = std::min(m, to_segment(p, r[i - 1], r[i]));
 		return m;
 	}
-	float reach(vec p) const { // distance from the market as a builder feels it: short along the roads
-		return length(p) * (1.f - .24f * std::exp(-to_road(p) / 170.f)) * (1.f + .16f * noise(p.x / 620.f, p.y / 620.f, seed + 5));
+
+	// ----- outline -----
+
+	float spread(vec p) const { // distance from the middle, measured in the shape of the town
+		float a = dot(p, axis) / longer, b = dot(p, left_of(axis)) * longer;
+		if(!squarish)
+			return std::sqrt(a * a + b * b);
+		float m = std::max(std::abs(a), std::abs(b)), n = std::min(std::abs(a), std::abs(b)) / std::max(m, 1e-6f);
+		return 1.1f * m * std::pow(1.f + std::pow(n, 6.f), 1.f / 6.f);
+	}
+	vec stretched(vec p) const { // from a round town to this one
+		return axis * (dot(p, axis) * longer) + left_of(axis) * (dot(p, left_of(axis)) / longer);
+	}
+	float nearness(vec p) const { // how large the town is when it gets here over open, level ground
+		float m = 1e6f;
+		for(auto const& c : cores)
+			m = std::min(m, spread(p - c.at) + c.when);
+		return m;
+	}
+	float reach(vec p) const { // the same as a builder feels it: short along the roads, long uphill
+		float uneven = kind == form::fortress ? .04f : .16f;
+		return nearness(p) * (1.f - pull * std::exp(-to_road(p) / pull_width)) * (1.f + uneven * noise(p.x / 620.f, p.y / 620.f, seed + 5)) * (1.f + 1.6f * ramp(.08f, .32f, steep(p)));
+	}
+	float rim(float a) const { // the wall without its bastions, towards a direction in the world
+		return wall_radius / spread({std::cos(a), std::sin(a)});
+	}
+	float rim_slant(float a) const { // how fast it moves outwards along the way
+		return (rim(a + .02f) - rim(a - .02f)) / (.04f * rim(a));
+	}
+	vec rim_out(float a) const { // straight out from the wall
+		vec dir{std::cos(a), std::sin(a)};
+		return unit(dir - left_of(dir) * rim_slant(a));
 	}
 	float wall_line(float angle) const {
 		float t = angle / (2.f * pi) * float(bastions), f = t - std::floor(t), point = 1.f - std::abs(f * 2.f - 1.f);
-		return wall_radius + (look.stone_walls ? 0.f : 34.f * ramp(.45f, 1.f, point));
+		return rim(angle + wall_turn) + (look.stone_walls ? 0.f : (kind == form::fortress ? 58.f : 34.f) * ramp(.45f, 1.f, point));
 	}
 	float past_wall(vec p) const { // metres outside the wall, negative inside
-		float a = std::atan2(p.y, p.x) - wall_turn;
-		return length(p) - wall_line(a < 0.f ? a + 2.f * pi : a);
+		float b = std::atan2(p.y, p.x), a = b - wall_turn, slant = rim_slant(b);
+		return (length(p) - wall_line(a < 0.f ? a + 2.f * pi : a)) / std::sqrt(1.f + slant * slant);
+	}
+
+	// ----- hills -----
+
+	float to_rail(vec p) const {
+		float m = 1e6f;
+		for(auto const& r : kept.rails)
+			for(size_t i = 1; i < r.size(); ++i)
+				m = std::min(m, to_segment(p, {r[i - 1].x, r[i - 1].y}, {r[i].x, r[i].y}));
+		return m;
+	}
+	// The wide ground has large cells, so everything level has to be larger there
+	static float coarse(vec p) {
+		return ramp(2300.f, 3300.f, std::max(std::abs(p.x), std::abs(p.y)));
+	}
+	float swell(vec p) const { // the land as nature made it
+		static constexpr float tall[] = {13.f, 30.f, 72.f, 62.f}, calm[] = {.45f, .45f, .5f, .35f};
+		auto l = size_t(s.land);
+		float r = length(p), edge = std::max(std::abs(p.x), std::abs(p.y));
+		float wave = .55f * noise(p.x / 900.f, p.y / 900.f, seed + 71) + .3f * noise(p.x / 410.f, p.y / 410.f, seed + 72) + .15f * noise(p.x / 190.f, p.y / 190.f, seed + 73);
+		float h = (s.soil == ground::marsh ? .4f : 1.f) * tall[l] * std::max(0.f, .5f + .8f * wave) * mix(calm[l], 1.f, ramp(250.f, 1500.f, r)) * (1.f + 1.4f * ramp(2200.f, 7000.f, r));
+		if(s.land >= lie::hilly) {
+			bool high = s.land == lie::mountain;
+			float across = kind == form::valley ? std::abs(dot(p, left_of(axis))) : r * .8f;
+			float peak = 1.f - std::abs(noise(p.x / 1900.f, p.y / 1900.f, seed + 74)), rough = noise(p.x / 620.f, p.y / 620.f, seed + 75);
+			float way = std::min(to_road(p), to_rail(p)) / (high ? 480.f : 400.f); // roads and railways run where the land is low
+			h += (high ? 680.f : 150.f) * (high ? ramp(600.f, 4600.f, across) : ramp(900.f, 5200.f, across)) * std::max(0.f, .25f + .75f * peak * peak + .16f * rough) * (1.f - .72f * std::exp(-way * way));
+		}
+		h *= 1.f - ramp(8300.f, 9800.f, edge);
+		float water = to_water(p), dry = mix(50.f, 330.f, coarse(p));
+		h *= ramp(dry, dry + 220.f + h * 3.f, water);
+		if(knoll_high > 0.f)
+			h += knoll_high * (1.f - ramp(44.f, 185.f, length(p - knoll))) * ramp(50.f, 120.f, water);
+		return h;
+	}
+	float shaped(vec p) const { // and as people made it, with level ground for what they build
+		float h = swell(p), all = 1.f, sum = h, k = coarse(p);
+		auto level = [&](float away, float flat, float high) {
+			float share = 1.f - ramp(flat, flat + 70.f + 3.2f * std::abs(h - high), away);
+			if(share <= 0.f)
+				return;
+			share /= 1.0001f - share;
+			sum += share * high;
+			all += share;
+		};
+		for(auto const& q : pads)
+			level(length(p - q.at), q.flat, q.high);
+		for(size_t n = 0; n < grade.size(); ++n) {
+			auto const& r = kept.rails[n];
+			float best = 1e9f, where = 0.f, along_it = 0.f;
+			for(size_t i = 1; i < r.size(); ++i) {
+				vec a{r[i - 1].x, r[i - 1].y}, d = vec{r[i].x, r[i].y} - a;
+				float t = std::clamp(dot(p - a, d) / dot(d, d), 0.f, 1.f), away = length(p - (a + d * t));
+				if(away < best) {
+					best = away;
+					where = along_it + t * length(d);
+				}
+				along_it += length(d);
+			}
+			float g = where / grade_step;
+			auto i = std::min(size_t(g), grade[n].size() - 2);
+			level(best, mix(64.f, 330.f, k), mix(grade[n][i], grade[n][i + 1], std::min(1.f, g - float(i))));
+		}
+		float dry = mix(50.f, 330.f, k);
+		return sum / all * ramp(dry, dry + 60.f, to_water(p));
+	}
+	void lay_ground() { // again when more is known about what has to be level
+		using namespace city_land;
+		city_land::relief r;
+		auto fill = [this](std::vector<float>& out, int32_t cells, float half, auto&& skip) {
+			out.assign(size_t(cells + 1) * size_t(cells + 1), 0.f);
+			auto hands = int32_t(std::clamp(std::thread::hardware_concurrency(), 1u, 8u));
+			std::vector<std::thread> crew;
+			for(int32_t k = 0; k < hands; ++k)
+				crew.emplace_back([this, k, hands, cells, half, &out, &skip]() {
+					float step = 2.f * half / float(cells);
+					for(int32_t j = k; j <= cells; j += hands)
+						for(int32_t i = 0; i <= cells; ++i) {
+							vec p{float(i) * step - half, half - float(j) * step};
+							if(!skip(p))
+								out[size_t(j) * size_t(cells + 1) + size_t(i)] = shaped(p);
+						}
+				});
+			for(auto& t : crew)
+				t.join();
+		};
+		fill(r.fine, fine_cells, fine_half, [](vec) { return false; });
+		fill(r.wide, wide_cells, wide_half, [](vec p) { return std::max(std::abs(p.x), std::abs(p.y)) < fine_half - 1.f; });
+		// where the two meet, the fine ground has to be as straight as the wide ground, or there would be gaps
+		constexpr int32_t n = fine_cells;
+		auto at = [&](int32_t side, int32_t i) -> float& {
+			int32_t x = side == 0 ? 0 : side == 1 ? n : i, y = side == 2 ? 0 : side == 3 ? n : i;
+			return r.fine[size_t(y) * size_t(n + 1) + size_t(x)];
+		};
+		for(int32_t side = 0; side < 4; ++side)
+			for(int32_t i = 0; i < n; ++i) {
+				int32_t a = i / coarser * coarser;
+				if(i == a) { // both must have the very same corner
+					int32_t out = (wide_cells - n / coarser) / 2, k = out + i / coarser, last = out + n / coarser;
+					int32_t x = side == 0 ? out : side == 1 ? last : k, y = side == 2 ? out : side == 3 ? last : k;
+					r.wide[size_t(y) * size_t(wide_cells + 1) + size_t(x)] = at(side, i);
+				} else
+					at(side, i) = mix(at(side, a), at(side, a + coarser), float(i - a) / float(coarser));
+			}
+		size_t corner = size_t((wide_cells + n / coarser) / 2);
+		r.wide[corner * size_t(wide_cells + 1) + corner] = at(1, n);
+		hills = std::move(r);
+	}
+	float high(vec p) const {
+		return hills.at(p.x, p.y);
+	}
+	float steep(vec p) const { // metres up for each metre along
+		float e = std::max(std::abs(p.x), std::abs(p.y)) < city_land::fine_half - 30.f ? 20.f : 110.f;
+		return length({high(p + vec{e, 0.f}) - high(p - vec{e, 0.f}), high(p + vec{0.f, e}) - high(p - vec{0.f, e})}) / (2.f * e);
+	}
+	void level_ground(vec p, float flat) {
+		pads.push_back({p, flat, to_water(p) < 190.f ? 0.f : swell(p)});
+	}
+	void grade_rails() { // never steeper than an engine can climb, and never above the land around it
+		constexpr float climb = .025f * grade_step;
+		for(auto const& r : kept.rails) {
+			std::vector<float> g;
+			float left = 0.f;
+			for(size_t i = 1; i < r.size(); ++i) {
+				vec a{r[i - 1].x, r[i - 1].y}, d = vec{r[i].x, r[i].y} - a;
+				float l = length(d);
+				for(; left < l; left += grade_step)
+					g.push_back(swell(a + d * (left / l)));
+				left -= l;
+			}
+			g.push_back(g.back());
+			auto ease = [&] {
+				for(size_t i = 1; i < g.size(); ++i)
+					g[i] = std::min(g[i], g[i - 1] + climb);
+				for(size_t i = g.size() - 1; i > 0; --i)
+					g[i - 1] = std::min(g[i - 1], g[i] + climb);
+			};
+			ease();
+			size_t yard = std::min<size_t>(5, g.size()); // the station stands on level ground
+			std::fill_n(g.begin(), yard, *std::min_element(g.begin(), g.begin() + ptrdiff_t(yard)));
+			ease();
+			grade.push_back(g);
+		}
 	}
 	float glacis() const { // open ground kept in front of the wall
 		return look.stone_walls ? 96.f : 122.f; // wide enough for outworks
@@ -587,18 +844,70 @@ struct builder {
 	}
 
 	void survey() {
+		bool planned = look.grid;
 		float a = s.coast ? s.sea : d.in(0.f, 2.f * pi);
 		sea_dir = {std::sin(a), std::cos(a)};
 		along = left_of(sea_dir);
-		shore = d.in(240.f, 420.f);
+		shore = kind == form::harbour ? d.in(190.f, 260.f) : kind == form::cape ? d.in(330.f, 430.f) : d.in(240.f, 420.f);
 		river_half = s.wide_river ? d.in(38.f, 62.f) : d.in(9.f, 15.f);
-		river_at = (d.chance(.5f) ? 1.f : -1.f) * (river_half + d.in(150.f, 260.f));
+		side_of_river = d.chance(.5f) ? 1.f : -1.f;
+		river_at = side_of_river * (river_half + (kind == form::bridge ? d.in(115.f, 150.f) : kind == form::bend ? d.in(210.f, 270.f) : d.in(150.f, 260.f)));
 		// the bed wanders, so move it until the market stays dry
-		float here = 260.f * noise(0.f, 17.f, seed) + 60.f * noise(0.f, 19.f, seed);
-		river_at -= here;
+		river_at -= (kind == form::bend ? 0.f : 260.f * noise(0.f, 17.f, seed)) + 60.f * noise(0.f, 19.f, seed);
+
+		// the outline
+		float turn = d.in(0.f, 2.f * pi), ratio = 1.f; // ratio of length to width
+		axis = {std::cos(turn), std::sin(turn)};
+		switch(kind) {
+		case form::market: ratio = d.in(1.05f, 1.35f); break;
+		case form::crossroads: pull = .5f; pull_width = 130.f; break;
+		case form::fortress: pull = .12f; look.crooked = 0.f; break;
+		case form::villages: pull = .3f; break;
+		case form::harbour: axis = along; ratio = 1.35f; break;
+		case form::waterfront: axis = along; ratio = d.in(1.7f, 2.f); break;
+		case form::cape: axis = sea_dir; ratio = 1.3f; break;
+		case form::bridge: axis = along; ratio = 1.2f; break;
+		case form::bend: break;
+		case form::riverside: axis = sea_dir; ratio = d.in(1.7f, 2.f); break;
+		case form::castle: ratio = 1.15f; break;
+		case form::valley: axis = s.river ? sea_dir : axis; ratio = 1.9f; break;
+		}
+		if(planned) { // the streets are laid out along the town
+			squarish = true;
+			ratio = std::min(ratio, 1.5f);
+			if(s.houses == style::east_asian) { // and by the compass
+				float quarter = std::round(std::atan2(axis.y, axis.x) / (pi * .5f)) * pi * .5f + d.in(-.06f, .06f);
+				axis = {std::cos(quarter), std::sin(quarter)};
+			}
+		}
+		longer = std::sqrt(ratio);
+		if(kind == form::bridge)
+			cores.push_back({along * (side_of_river * d.in(330.f, 400.f)), d.in(50.f, 110.f)});
 		wall_radius = d.in(430.f, 540.f);
 		wall_turn = d.in(0.f, 1.f);
 		bastions = d.pick(4) + 10;
+		if(kind == form::fortress) {
+			wall_radius = 520.f;
+			bastions = 8;
+		} else if(squarish)
+			bastions = 16;
+	}
+
+	void raise_castle() { // on the best spot near the market, before anything is built
+		if(kind != form::castle)
+			return;
+		dice e(seed + 79);
+		float best = -1e9f;
+		for(int32_t i = 0; i < 60; ++i) {
+			float a = e.in(0.f, 2.f * pi);
+			vec p = vec{std::cos(a), std::sin(a)} * e.in(215.f, 300.f);
+			float score = std::min(to_water(p), 300.f) + 1.5f * std::min(to_road(p), 90.f) + e.in(0.f, 30.f) - .2f * length(p);
+			if(score > best) {
+				best = score;
+				knoll = p;
+			}
+		}
+		knoll_high = s.land >= lie::hilly ? e.in(46.f, 58.f) : e.in(30.f, 40.f);
 	}
 
 	// ----- streets -----
@@ -606,15 +915,18 @@ struct builder {
 	void plan_rings() {
 		static constexpr float radius[] = {48.f, 165.f, 330.f, 560.f, 880.f, 1300.f, 1820.f, town_radius};
 		constexpr size_t rings = std::size(radius);
-		size_t rays = size_t(d.pick(3)) + 8;
+		bool wheel = kind == form::fortress;
+		size_t rays = wheel ? 8 : kind == form::crossroads ? 10 : size_t(d.pick(3)) + 8;
 		float turn = d.in(0.f, 2.f * pi);
+		if(wheel)
+			wall_turn = turn; // a bastion in front of every block, a gate on every other road
 		std::vector<std::vector<vec>> node(rays, std::vector<vec>(rings));
 		for(size_t i = 0; i < rays; ++i) {
 			float bend = 0.f;
 			for(size_t j = 0; j < rings; ++j) {
-				bend += d.in(-.05f, .05f);
+				bend += wheel ? 0.f : d.in(-.05f, .05f);
 				float a = turn + (float(i) + bend) / float(rays) * 2.f * pi;
-				node[i][j] = vec{std::cos(a), std::sin(a)} * (radius[j] * d.in(.95f, 1.05f));
+				node[i][j] = stretched(vec{std::cos(a), std::sin(a)} * ((wheel && j == 0 ? 78.f : radius[j]) * (wheel ? 1.f : d.in(.95f, 1.05f))));
 			}
 		}
 		for(size_t i = 0; i < rays; ++i) {
@@ -631,28 +943,39 @@ struct builder {
 			}
 			if(main) {
 				auto road = a;
-				road.push_back(a.back() * 4.8f);
+				if(kind == form::valley && std::abs(dot(unit(a.back()), axis)) < .6f)
+					road.resize(5); // up the side of the valley and no further
+				else
+					road.push_back(a.back() * (4.8f * longer));
 				roads.push_back(road);
 			}
 		}
+		if(kind == form::villages)
+			for(size_t i = 0; i < roads.size(); ++i) // one or two along every road
+				for(size_t j = 3 + i % 2; j < 6; j += 2) {
+					vec at = between(roads[i][j], roads[i][j + 1], d.in(0.f, .6f));
+					if(length(at) < 1700.f)
+						cores.push_back({at, length(at) * d.in(.2f, .42f)});
+				}
 	}
 
 	void plan_grid() {
-		float turn = s.houses == style::east_asian ? d.in(-.06f, .06f) : d.in(-.6f, .6f);
+		float turn = std::atan2(axis.y, axis.x);
 		float pace = d.in(300.f, 380.f);
+		constexpr size_t mid = 9; // more lines than any town needs
 		std::vector<float> line;
-		for(int32_t k = 7; k >= 0; --k)
+		for(int32_t k = int32_t(mid); k >= 0; --k)
 			line.push_back(-48.f - float(k) * pace);
-		for(int32_t k = 0; k < 8; ++k)
+		for(int32_t k = 0; k <= int32_t(mid); ++k)
 			line.push_back(48.f + float(k) * pace);
 		auto at = [&](size_t i, size_t j) { return turned({line[i], line[j]}, turn); };
-		auto wide = [](size_t k) { return k == 7 ? 8.f : 5.5f; }; // one line each way is the high street
+		auto wide = [](size_t k) { return k == mid ? 8.f : 5.5f; }; // one line each way is the high street
 		for(size_t i = 0; i + 1 < line.size(); ++i)
 			for(size_t j = 0; j + 1 < line.size(); ++j) {
 				shape c{{at(i, j), wide(j)}, {at(i + 1, j), wide(i + 1)}, {at(i + 1, j + 1), wide(j + 1)}, {at(i, j + 1), wide(i)}};
-				if(length(middle_of(c)) > town_radius)
+				if(spread(middle_of(c)) > town_radius)
 					continue;
-				if(i == 7 && j == 7) {
+				if(i == mid && j == mid) {
 					square = c;
 					continue;
 				}
@@ -662,8 +985,12 @@ struct builder {
 			}
 		for(float sign : {-1.f, 1.f}) {
 			roads.push_back({turned({sign * 48.f, -48.f}, turn), turned({sign * 11000.f, -48.f}, turn)});
-			roads.push_back({turned({-48.f, sign * 48.f}, turn), turned({-48.f, sign * 11000.f}, turn)});
+			roads.push_back({turned({-48.f, sign * 48.f}, turn), turned({-48.f, sign * (kind == form::valley ? 800.f : 11000.f)}, turn)});
 		}
+		if(kind == form::villages)
+			for(float x : {-1.f, 1.f})
+				for(float y : {-1.f, 1.f})
+					cores.push_back({turned(vec{x, y} * d.in(520.f, 1000.f), turn), d.in(160.f, 420.f)});
 	}
 
 	void divide(shape const& c, int32_t depth) {
@@ -712,7 +1039,7 @@ struct builder {
 	}
 
 	void settle(shape const& c, vec m, float out, float area) {
-		if(to_water(m) < 6.f || out > town_radius * .9f) // the edge of a grown town is ragged
+		if(to_water(m) < 6.f || out > town_radius * .9f || steep(m) > .32f) // the edge of a grown town is ragged
 			return;
 		use as = use::houses;
 		float roll = d.unit();
@@ -726,8 +1053,11 @@ struct builder {
 	// ----- room for what the game builds -----
 
 	vec shore_at(float v) const {
-		vec p = along * v;
-		return p + sea_dir * to_sea(p);
+		return along * v + sea_dir * coastline(v);
+	}
+	vec off_shore(float v) const { // straight out to sea
+		vec t = unit(shore_at(v + 12.f) - shore_at(v - 12.f));
+		return left_of(t) * -1.f;
 	}
 	static place facing(vec p, vec dir) {
 		return {p.x, p.y, std::atan2(dir.y, dir.x)};
@@ -745,6 +1075,27 @@ struct builder {
 		auto inside = [](vec p, float edge) { return std::abs(p.x) < half_size - edge && std::abs(p.y) < half_size - edge; };
 		auto heading = [](float a) { return vec{std::cos(a), std::sin(a)}; };
 
+		if(knoll_high > 0.f) {
+			keep_clear(knoll, 78.f);
+			kept.castle = {knoll.x, knoll.y, 0.f};
+			pads.push_back({knoll, 50.f, swell(knoll)});
+		}
+		level_ground({}, 54.f); // the market
+		{ // room for one large building and its square, should somebody need it
+			float best = -1e9f;
+			for(int32_t i = 0; i < 48; ++i) {
+				vec out = heading(float(i) / 24.f * 2.f * pi), q = out * (i < 24 ? 145.f : 185.f);
+				float score = std::min(to_water(q), 130.f) + .5f * std::min(to_road(q), 70.f) - 150.f * steep(q) - (i < 24 ? 0.f : 12.f);
+				if(knoll_high > 0.f)
+					score += std::min(length(q - knoll), 260.f);
+				if(score > best) {
+					best = score;
+					kept.seat = facing(q, out);
+				}
+			}
+			level_ground({kept.seat.x, kept.seat.y}, 72.f);
+		}
+
 		// railways: the two driest ways out, well apart
 		std::vector<vec> line;
 		float taken = -100.f;
@@ -758,17 +1109,19 @@ struct builder {
 					vec q = heading(a) * r;
 					score -= to_sea(q) < 90.f ? 30.f : to_river(q) < 20.f ? 2.f : 0.f;
 					score -= r < 2200.f && to_road(q) < 45.f ? 1.5f : 0.f;
+					score -= std::min(6.f, 22.f * std::max(0.f, steep(q) - .04f));
+					score -= knoll_high > 0.f && length(q - knoll) < 260.f ? 9.f : 0.f;
 				}
 				if(score > best) {
 					best = score;
 					angle = a;
 				}
 			}
-			if(best < -60.f) // nowhere to go by land
+			if(best < -110.f) // nowhere to go by land
 				break;
 			taken = angle;
 			vec out = heading(angle), side = left_of(out);
-			float start = wall_radius + glacis() + 95.f, bend = e.in(-.1f, .1f);
+			float start = rim(angle) + glacis() + 95.f, bend = e.in(-.1f, .1f);
 			std::vector<place> track;
 			for(float r : {start, start + 160.f, start + 420.f, start + 900.f, 2400.f, 3600.f, 5600.f, 9000.f}) {
 				vec q = out * r + side * (bend * std::max(0.f, r - start - 160.f) * (1.f - r / 12000.f));
@@ -778,7 +1131,7 @@ struct builder {
 				vec a{track[i - 1].x, track[i - 1].y}, b{track[i].x, track[i].y};
 				for(float t = 0.f; t < length(b - a); t += 22.f) {
 					vec q = between(a, b, t / length(b - a));
-					if(length(q) > town_radius * 1.2f)
+					if(spread(q) > town_radius * 1.2f)
 						break;
 					keep_clear(q, i == 1 ? 34.f : 15.f);
 					line.push_back(q);
@@ -795,7 +1148,7 @@ struct builder {
 				float v = (i % 2 ? -1.f : 1.f) * (from + 34.f + float(i / 2) * 62.f);
 				vec q = shore_at(v), t = unit(shore_at(v + 12.f) - shore_at(v - 12.f));
 				if(to_river(q) > 24.f)
-					kept.quay.push_back(facing(q + sea_dir * 9.5f, t));
+					kept.quay.push_back(facing(q + off_shore(v) * 9.5f, t));
 			}
 			for(int32_t i = 0; i < 12; ++i)
 				kept.navy.push_back(facing(shore_at(float(i % 6) * 92.f - 230.f) + sea_dir * (120.f + float(i / 6) * 75.f), along));
@@ -803,34 +1156,42 @@ struct builder {
 				kept.anchorage.push_back(facing(shore_at(float(i % 7) * 150.f - 450.f) + sea_dir * (520.f + float(i / 7) * 170.f), along));
 			for(int32_t i = 0; i < 7; ++i)
 				kept.blockade.push_back(facing(shore_at(float(i - 3) * 330.f) + sea_dir * 1900.f, along));
-			struct bend {
+			struct turn_at {
 				float v, out;
 			};
-			for(auto b : {bend{-9000.f, 2900.f}, bend{-4500.f, 2300.f}, bend{-1900.f, 1000.f}, bend{-520.f, 330.f}, bend{520.f, 330.f}, bend{1900.f, 1000.f}, bend{4500.f, 2300.f}, bend{9000.f, 2900.f}}) {
-				vec q = shore_at(b.v) + sea_dir * b.out;
+			std::vector<turn_at> route{{520.f, 330.f}, {1900.f, 1000.f}, {4500.f, 2300.f}, {9000.f, 2900.f}};
+			if(kind == form::harbour) // in between the heads and out again
+				route = {{150.f, 380.f}, {330.f, 1080.f}, {1900.f, 1100.f}, {4500.f, 2300.f}, {9000.f, 2900.f}};
+			for(size_t i = 0; i < route.size() * 2; ++i) {
+				bool back = i < route.size();
+				auto b = back ? route[route.size() - 1 - i] : route[i - route.size()];
+				vec q = shore_at(back ? -b.v : b.v) + sea_dir * b.out;
 				kept.lane.push_back({q.x, q.y, 0.f});
 			}
-			for(float v : {680.f, -680.f, 850.f, -850.f}) {
-				vec q = shore_at(v) - sea_dir * 43.f;
+			for(float v : {680.f, -680.f, 850.f, -850.f, 560.f, -560.f, 1000.f, -1000.f}) {
+				vec out = off_shore(v), q = shore_at(v) - out * 43.f;
 				if(kept.yards.size() < 2 && to_river(q) > 70.f && off_rails(q, 90.f) && to_road(q) > 40.f) {
-					kept.yards.push_back(facing(q, sea_dir * -1.f));
+					kept.yards.push_back(facing(q, out * -1.f));
 					keep_clear(q, 62.f);
+					pads.push_back({q, 70.f, 0.f});
 				}
 			}
 		}
 
 		// works: first just outside the wall, later ones further out
 		for(int32_t i = 0; i < 10; ++i) {
-			float r = wall_radius + glacis() + 150.f + float(i) * 125.f;
-			for(int32_t n = 0; n < 60; ++n) {
-				vec q = heading(e.in(0.f, 2.f * pi)) * (r + e.in(-50.f, 70.f));
+			float r = glacis() + 150.f + float(i) * 125.f;
+			for(int32_t n = 0; n < 90; ++n) {
+				float a = e.in(0.f, 2.f * pi);
+				vec q = heading(a) * (rim(a) + r + e.in(-50.f, 70.f));
 				auto far_from = [&](std::vector<place> const& l, float room) { return std::all_of(l.begin(), l.end(), [&](place const& o) { return length(vec{o.x, o.y} - q) > room; }); };
-				if(!inside(q, 120.f) || to_water(q) < 78.f || to_road(q) < 62.f || !off_rails(q, 92.f) || !far_from(kept.works, n < 40 ? 330.f : 190.f) || !far_from(kept.yards, 170.f))
+				if(!inside(q, 120.f) || to_water(q) < 78.f || steep(q) > (n < 40 ? .07f : n < 65 ? .14f : .25f) || (knoll_high > 0.f && length(q - knoll) < 290.f) || to_road(q) < 62.f || !off_rails(q, 92.f) || !far_from(kept.works, n < 40 ? 330.f : 190.f) || !far_from(kept.yards, 170.f))
 					continue;
 				float turn = std::atan2(q.y, q.x) + pi * .5f;
 				if(look.grid && !streets.empty())
 					turn = std::atan2(streets[0].b.y - streets[0].a.y, streets[0].b.x - streets[0].a.x);
 				kept.works.push_back({q.x, q.y, turn});
+				level_ground(q, 92.f);
 				keep_clear(q, 66.f);
 				break;
 			}
@@ -841,12 +1202,12 @@ struct builder {
 		kept.wall_top = look.stone_walls ? 13.f : 7.4f;
 		for(int32_t i = 0; i < bastions; ++i) {
 			float a = (float(i) + (look.stone_walls ? 0.f : .5f)) / float(bastions) * 2.f * pi;
-			vec dir = heading(a + wall_turn), q = dir * wall_line(a);
-			if(to_water(q) < 24.f || to_road(q) < 20.f)
+			vec dir = rim_out(a + wall_turn), q = heading(a + wall_turn) * wall_line(a);
+			if(to_water(q) < 24.f || to_road(q) < 20.f || steep(q) > .5f)
 				continue;
 			kept.bastions.push_back(facing(q, dir));
-			vec w = dir * (wall_line(a) + (look.stone_walls ? 56.f : 82.f));
-			if(to_water(w) > 42.f && to_road(w) > 40.f && off_rails(w, 46.f))
+			vec w = q + dir * (look.stone_walls ? 56.f : 82.f);
+			if(to_water(w) > 42.f && steep(w) < .25f && to_road(w) > 40.f && off_rails(w, 46.f))
 				kept.outworks.push_back(facing(w, dir));
 		}
 
@@ -857,12 +1218,13 @@ struct builder {
 		}
 
 		// camps on two dry sides of the town, as far apart as can be
+		float rough = s.land == lie::mountain ? .2f : .13f; // tents need gentle ground
 		auto room_towards = [&](float a) {
 			int32_t n = 0;
 			for(float r = 950.f; r < 3000.f; r += 130.f)
 				for(float w = -260.f; w <= 260.f; w += 130.f) {
 					vec q = heading(a) * r + left_of(heading(a)) * w;
-					n += inside(q, 90.f) && to_water(q) > 60.f && to_road(q) > 55.f && off_rails(q, 60.f) ? 1 : 0;
+					n += inside(q, 90.f) && to_water(q) > 60.f && to_road(q) > 55.f && off_rails(q, 60.f) && steep(q) < rough ? 1 : 0;
 				}
 			return n;
 		};
@@ -887,8 +1249,12 @@ struct builder {
 			for(float r = 950.f; r < 3000.f; r += 130.f)
 				for(float w = -260.f; w <= 260.f; w += 130.f) {
 					vec dir = heading(side[k]), q = dir * r + left_of(dir) * w;
-					if(inside(q, 90.f) && to_water(q) > 60.f && to_road(q) > 55.f && off_rails(q, 60.f) && std::all_of(kept.works.begin(), kept.works.end(), [&](place const& o) { return length(vec{o.x, o.y} - q) > 130.f; }))
-						(k ? kept.foes : kept.friends).push_back(facing(q, left_of(dir)));
+					if(inside(q, 90.f) && to_water(q) > 60.f && to_road(q) > 55.f && off_rails(q, 60.f) && steep(q) < rough && std::all_of(kept.works.begin(), kept.works.end(), [&](place const& o) { return length(vec{o.x, o.y} - q) > 130.f; }))
+					{
+						auto camp = facing(q, left_of(dir));
+						camp.far = nearness(q);
+						(k ? kept.foes : kept.friends).push_back(camp);
+					}
 				}
 	}
 
@@ -905,13 +1271,40 @@ struct builder {
 		return under_wall(p, 12.f) ? int16_t(1) : int16_t(0);
 	}
 
+	std::pair<float, float> around(std::vector<vec> const& r) const { // lowest and highest ground below a building
+		float low = 1e9f, top = -1e9f;
+		for(size_t i = 0; i < r.size(); ++i)
+			for(vec p : {r[i], between(r[i], r[(i + 1) % r.size()], .5f)}) {
+				low = std::min(low, high(p));
+				top = std::max(top, high(p));
+			}
+		return {low, top};
+	}
+	// Stands on a terrace of stone where the ground slopes
+	void worship(heap& h, frame const& f, float size, rgb wall, rgb roof, uint32_t mark) {
+		auto foot = ring(f.plot(-23.f * size, -16.f * size, 27.f * size, 16.f * size));
+		auto [low, top] = around(foot);
+		h.base = low;
+		if(top - low > .3f) {
+			rgb stone = blend(look.paving, hex(0x9a9080), .5f);
+			h.box(foot, 0.f, top - low, stone, look.paving);
+			h.lift = top - low;
+		}
+		holy_place(h, s.belief, f, size, wall, roof, mark);
+		h.lift = 0.f;
+	}
+
 	void house(std::array<vec, 4> const& r, float deep_by, int32_t floors, float from, float to) {
 		vec c = between(r[0], r[2], .5f);
 		heap& h = heap_at(c);
+		auto [low, top] = around(ring(r));
+		if(top - low > 6.5f)
+			return; // too steep for a house of this size
+		h.base = low;
 		h.life = {from <= float(always) ? always : as_year(from), to > float(last_year) ? never : as_year(to), wall_rule(c)};
 		uint32_t mark = d.next();
 		rgb wall = scaled(look.wall[size_t(d.pick(6))], d.in(.93f, 1.05f)), roof = scaled(look.roof[size_t(d.pick(4))], d.in(.92f, 1.06f));
-		float storey = d.in(2.9f, 3.5f), eave = storey * float(floors) + .4f;
+		float storey = d.in(2.9f, 3.5f), eave = storey * float(floors) + .4f + top - low;
 		windows w{storey, 1, mark, eave};
 		if(look.flat || (floors > 3 && d.chance(.35f)))
 			h.box(ring(r), 0.f, eave + .7f, wall, look.flat ? roof : hex(0x686560), w);
@@ -1008,7 +1401,13 @@ struct builder {
 		{ // the market, with whatever people gather around
 			heap& h = heap_at({});
 			h.life = {};
-			holy_place(h, s.belief, {{}, turn_of(square)}, 1.f, look.wall[3], look.roof[0], seed);
+			worship(h, {{}, turn_of(square)}, 1.f, look.wall[3], look.roof[0], seed);
+		}
+		if(knoll_high > 0.f) {
+			heap& h = heap_at(knoll);
+			h.life = {};
+			h.base = high(knoll);
+			castle(h, s.houses, {knoll, seed % 628 * .01f}, look.wall[3], look.roof[0], seed);
 		}
 		for(auto& b : blocks) {
 			shape plot = without_streets(b.outline);
@@ -1016,14 +1415,14 @@ struct builder {
 				continue;
 			vec m = middle_of(plot);
 			float room = room_in(plot, m);
-			if(b.as != use::houses && (room < 24.f || to_water(m) < room * 1.5f))
+			if(b.as != use::houses && (room < 24.f || to_water(m) < room * 1.5f || steep(m) > .12f))
 				b.as = use::houses;
 			heap& h = heap_at(m);
 			h.life = {as_year(b.year + 4.f), never, wall_rule(m)};
 			if(b.as == use::houses)
 				terraces(plot, b);
 			else if(b.as == use::holy) {
-				holy_place(h, s.belief, {m, turn_of(plot)}, std::min(.95f, room / 27.f), look.wall[size_t(d.pick(6))], look.roof[size_t(d.pick(4))], d.next());
+				worship(h, {m, turn_of(plot)}, std::min(.95f, room / 27.f), look.wall[size_t(d.pick(6))], look.roof[size_t(d.pick(4))], d.next());
 				for(auto p : circle(m, room * .9f, 12))
 					tree(p, b.year + 4.f, 9999.f);
 			} else
@@ -1035,9 +1434,9 @@ struct builder {
 		}
 		for(int32_t i = 0; i < 230; ++i) { // farms, gone once the town gets there
 			frame f{turned({d.in(330.f, 3250.f), 0.f}, d.in(0.f, 2.f * pi)), d.in(0.f, pi)};
-			if(std::abs(f.at.x) > 3300.f || std::abs(f.at.y) > 3300.f || to_water(f.at) < 45.f || to_road(f.at) < 30.f || under_wall(f.at, 30.f) || reserved(f.at) || reserved(f(0.f, 20.f)))
+			if(std::abs(f.at.x) > 3300.f || std::abs(f.at.y) > 3300.f || to_water(f.at) < 45.f || to_road(f.at) < 30.f || under_wall(f.at, 30.f) || steep(f.at) > .2f || reserved(f.at) || reserved(f(0.f, 20.f)))
 				continue;
-			float gone = length(f.at) < town_radius * 1.1f ? year_at(reach(f.at)) - 3.f : 9999.f;
+			float gone = nearness(f.at) < town_radius * 1.1f ? year_at(reach(f.at)) - 3.f : 9999.f;
 			if(gone < 1755.f || d.chance(1.f - std::max(.25f, soil.tilled)))
 				continue;
 			house(f.plot(-9.f, -3.5f, 9.f, 3.5f), 7.f, 1, float(always), gone);
@@ -1050,6 +1449,8 @@ struct builder {
 	// ----- trees and walls -----
 
 	bool reserved(vec p) const {
+		if(knoll_high > 0.f && length(p - knoll) < 46.f)
+			return true;
 		for(auto const& w : kept.works)
 			if(std::abs(w.x - p.x) < 62.f && std::abs(w.y - p.y) < 62.f)
 				return true;
@@ -1069,16 +1470,16 @@ struct builder {
 	}
 
 	bool is_wild(vec p) const { // the same answer for the picture and for the trees
-		return noise(p.x / 540.f, p.y / 540.f, seed + 31) * .5f + noise(p.x / 170.f, p.y / 170.f, seed + 32) * .18f + .5f > soil.tilled;
+		return steep(p) > .24f || noise(p.x / 540.f, p.y / 540.f, seed + 31) * .5f + noise(p.x / 170.f, p.y / 170.f, seed + 32) * .18f + .5f > soil.tilled;
 	}
 
 	void plant() {
 		for(int32_t i = 0; i < 19000; ++i) {
 			vec p{d.in(-half_size, half_size), d.in(-half_size, half_size)};
 			bool wild = is_wild(p);
-			if(!d.chance(wild ? soil.trees : soil.trees * .06f) || to_road(p) < 13.f)
+			if(!d.chance(wild ? soil.trees * (1.f - ramp(.42f, .6f, steep(p))) : soil.trees * .06f) || to_road(p) < 13.f)
 				continue;
-			float gone = length(p) < town_radius * 1.08f ? year_at(reach(p)) - 2.f : 9999.f;
+			float gone = nearness(p) < town_radius * 1.08f ? year_at(reach(p)) - 2.f : 9999.f;
 			if(gone > 1750.f)
 				tree(p, float(always), gone);
 		}
@@ -1089,9 +1490,8 @@ struct builder {
 					for(float at = 0.f; at < std::min(length(r[k] - r[k - 1]), 4500.f); at += 19.f)
 						for(float w : {-10.5f, 10.5f}) {
 							vec p = r[k - 1] + t * at + side * w;
-							float l = length(p);
-							if(l > 620.f && l < 3300.f)
-								tree(p, float(always), l < town_radius ? year_at(reach(p)) : 9999.f);
+							if(past_wall(p) > 130.f && length(p) < 3300.f)
+								tree(p, float(always), nearness(p) < town_radius ? year_at(reach(p)) : 9999.f);
 						}
 				}
 	}
@@ -1100,11 +1500,11 @@ struct builder {
 		int32_t per = 12, n = bastions * per;
 		auto spot = [&](int32_t i, float out) {
 			float a = float(i) / float(n) * 2.f * pi;
-			return turned({wall_line(a) + out, 0.f}, a + wall_turn);
+			return turned({wall_line(a), 0.f}, a + wall_turn) + rim_out(a + wall_turn) * out;
 		};
 		auto stands = [&](int32_t i) {
 			vec a = spot(i, 0.f), b = spot(i + 1, 0.f);
-			return to_water(a) > 14.f && to_water(b) > 14.f && std::min(to_road(a), to_road(b)) > 11.f;
+			return to_water(a) > 14.f && to_water(b) > 14.f && std::min(to_road(a), to_road(b)) > 11.f && steep(a) < .5f;
 		};
 		if(look.stone_walls) {
 			rgb stone = blend(look.wall[0], hex(0xa89a82), .6f);
@@ -1114,9 +1514,11 @@ struct builder {
 				vec c = spot(i, 0.f);
 				heap& h = heap_at(c);
 				h.life = {always, never, 2};
+				h.drape = &hills;
 				h.box({spot(i, -2.5f), spot(i, 2.5f), spot(i + 1, 2.5f), spot(i + 1, -2.5f)}, 0.f, 9.f, stone, scaled(stone, .9f));
 				if(i % (per / 2) == 0)
 					h.box(circle(c, 6.f, 8), 0.f, 13.f, scaled(stone, .96f), scaled(stone, .85f));
+				h.drape = nullptr;
 			}
 			return;
 		}
@@ -1179,6 +1581,13 @@ struct builder {
 					c = blend(c, soil.field[(mark >> 4) % 5], .55f * ramp(-.15f, .15f, std::sin(band * 2.f)));
 				c = blend(c, scaled(soil.wild_low, .8f), .6f * (1.f - ramp(.012f, .045f, near2 - near1))); // hedges
 			}
+		}
+		if(s.land >= lie::hilly) { // bare rock where it is steep, snow on the peaks
+			float up = high(p);
+			c = blend(c, blend(hex(0x8b8475), hex(0xa79d8a), .5f + .5f * noise(p.x / 60.f, p.y / 60.f, seed + 43)), ramp(.36f, .58f, steep(p)) * .85f);
+			c = blend(c, blend(soil.wild_high, hex(0x99937f), .6f), ramp(190.f, 330.f, up) * .7f);
+			if(s.soil != ground::desert && s.soil != ground::jungle)
+				c = blend(c, hex(0xe9edf0), ramp(390.f, 470.f, up + 60.f * noise(p.x / 240.f, p.y / 240.f, seed + 44)));
 		}
 		if(w < 11.f)
 			c = blend(hex(0xcdbb8b), c, w / 11.f * .6f);
@@ -1296,16 +1705,47 @@ float reach_of(float people) {
 	return std::min(town_radius * .9f, std::sqrt(std::max(people, 0.f) / people_per_km2 / pi) * 1000.f) * 1.2f; // a little more along the roads
 }
 
+form form_of(site const& s) {
+	float r = dice(s.seed ^ 0x2c1b3c6du).unit();
+	bool european = s.houses == style::northern || s.houses == style::southern, hilly = s.land >= lie::hilly;
+	struct odds {
+		form f;
+		float share;
+	};
+	auto pick = [r](std::initializer_list<odds> l) {
+		float all = 0.f, sum = 0.f;
+		for(auto const& o : l)
+			all += o.share;
+		for(auto const& o : l)
+			if((sum += o.share) >= r * all && o.share > 0.f)
+				return o.f;
+		return form::market;
+	};
+	if(s.coast)
+		return pick({{form::cape, s.cape ? 5.f : 0.f}, {form::harbour, 4.f}, {form::waterfront, hilly ? 1.f : 3.f}, {form::castle, hilly ? 2.5f : 0.f}, {form::bridge, s.river ? 2.f : 0.f}});
+	if(s.land == lie::mountain)
+		return pick({{form::valley, 3.f}, {form::castle, 2.f}});
+	if(s.river)
+		return pick({{form::bridge, 3.f}, {form::bend, 3.f}, {form::riverside, 3.f}, {form::castle, hilly ? 5.f : 0.f}});
+	if(hilly)
+		return pick({{form::castle, 5.f}, {form::market, 1.5f}, {form::crossroads, 1.5f}, {form::villages, 1.f}});
+	return pick({{form::market, 3.f}, {form::crossroads, 3.f}, {form::fortress, european ? 2.5f : 0.f}, {form::villages, s.houses == style::african ? 9.f : european ? 1.f : 3.f}});
+}
+
 town make(site const& s) {
 	builder b(s);
-	b.survey();
+	b.survey(); // where water, roads and castle are decides where the hills can be, and the hills where people build
 	if(b.look.grid)
 		b.plan_grid();
 	else
 		b.plan_rings();
+	b.raise_castle();
+	b.lay_ground();
 	for(auto const& c : b.cells)
 		b.divide(c, 0);
 	b.set_aside();
+	b.grade_rails();
+	b.lay_ground();
 	b.build();
 	b.plant();
 	b.fortify();
@@ -1313,6 +1753,8 @@ town make(site const& s) {
 	b.paint(t);
 	b.write(t.file);
 	t.places = b.kept;
+	t.shape = b.kind;
+	t.hills = b.hills;
 	return t;
 }
 

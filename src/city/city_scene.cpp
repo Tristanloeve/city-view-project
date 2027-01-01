@@ -126,11 +126,12 @@ void names_layer::render(sys::state& state, int32_t, int32_t) noexcept {
 	}
 }
 
-layout layout_of(city_gen::plan const& p) {
+layout layout_of(city_gen::town const& t) {
+	auto const& p = t.places;
 	auto spots = [](std::vector<city_gen::place> const& l) {
 		std::vector<spot> r;
 		for(auto const& q : l)
-			r.push_back(spot{q.x, q.y, q.turn});
+			r.push_back(spot{q.x, q.y, q.turn, q.far});
 		return r;
 	};
 	auto line = [](std::vector<city_gen::place> const& l) {
@@ -156,6 +157,7 @@ layout layout_of(city_gen::plan const& p) {
 	for(auto const& r : p.rails)
 		l.rails.push_back(line(r));
 	l.lane = line(p.lane);
+	l.hills = t.hills;
 	l.wall_top = p.wall_top;
 	l.ramparts = p.ramparts;
 	l.mills = false;
@@ -233,29 +235,42 @@ city_gen::site site_of(sys::state& state, dcon::province_id p) {
 	else if(any(land, {"steppe"}) || s.houses == style::southern || s.houses == style::arab)
 		s.soil = ground::dry;
 
+	// the names in the base game, Divergences of Darkness and HPM
+	if(any(land, {"mountain", "montane"}))
+		s.land = lie::mountain;
+	else if(any(land, {"hills"}))
+		s.land = lie::hilly;
+	else if(any(land, {"plains", "farmlands", "marsh", "steppe", "savanna", "desert", "jungle", "coral"}))
+		s.land = lie::plain;
+
 	s.wide_river = state.world.province_get_has_major_river(p);
 	s.river = s.wide_river || state.world.province_get_has_minor_river(p);
 
 	// The sea lies towards the sea province of the port, or else the first one next door. North is up in map coordinates.
-	auto sea = state.world.province_get_port_to(p);
-	if(!sea) {
-		for(auto adj : state.world.province_get_province_adjacency_as_connected_provinces(p)) {
-			auto a = adj.get_connected_provinces(0).id, b = adj.get_connected_provinces(1).id, other = a == p ? b : a;
-			if(other && other.index() >= state.province_definitions.first_sea_province.index()) {
-				sea = other;
-				break;
-			}
-		}
-	}
-	if(sea) {
-		auto d = state.world.province_get_mid_point(sea) - state.world.province_get_mid_point(p);
+	// With sea provinces on several sides the town may lie on a cape.
+	auto towards = [&](dcon::province_id q) { // radians clockwise from north
+		auto d = state.world.province_get_mid_point(q) - state.world.province_get_mid_point(p);
 		float around = float(state.map_state.map_data.size_x);
 		if(d.x > around * .5f)
 			d.x -= around;
 		else if(d.x < around * -.5f)
 			d.x += around;
+		return std::atan2(d.x, d.y);
+	};
+	auto sea = state.world.province_get_port_to(p);
+	std::vector<float> seas;
+	for(auto adj : state.world.province_get_province_adjacency_as_connected_provinces(p)) {
+		auto a = adj.get_connected_provinces(0).id, b = adj.get_connected_provinces(1).id, other = a == p ? b : a;
+		if(other && other.index() >= state.province_definitions.first_sea_province.index()) {
+			if(!sea)
+				sea = other;
+			seas.push_back(towards(other));
+		}
+	}
+	if(sea) {
 		s.coast = true;
-		s.sea = std::atan2(d.x, d.y);
+		s.sea = towards(sea);
+		s.cape = std::any_of(seas.begin(), seas.end(), [&](float a) { return std::cos(a - s.sea) < .35f; });
 	}
 	return s;
 }
@@ -267,9 +282,9 @@ bool load_town(sys::state& state, dcon::province_id p, int32_t id) {
 		auto pic = [](city_gen::picture const& i) { return picture{i.rgba.data(), i.size, i.size}; };
 		v.growth.clear();
 		static constexpr uint8_t nothing[4] = {0, 0, 0, 0}; // no land waits to be filled in here
-		if(!v.gl.load(t.file.data(), t.file.size(), pic(t.land), pic(t.built), pic(t.mask), pic(t.far_land), picture{nothing, 1, 1}))
+		if(!v.gl.load(t.file.data(), t.file.size(), pic(t.land), pic(t.built), pic(t.mask), pic(t.far_land), picture{nothing, 1, 1}, t.hills))
 			return false;
-		v.doings.move_to(layout_of(t.places));
+		v.doings.move_to(layout_of(t));
 		name_places({}); // nobody has named anything here
 		return true;
 	}
