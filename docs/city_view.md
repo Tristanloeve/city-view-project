@@ -18,6 +18,7 @@ Work happens on the branch `city-view`.
 - `src/city/city_places.cpp` reads a real city's places file into such a `layout`.
 - `src/city/city_scene.*` connects it to the game: scene properties, input, and `look_around`, which reads the province into `happenings`. That only runs in `on_game_state_update` and when the view opens, never while drawing.
 - `src/city/city_gen.*` invents a town when there is no town file. It knows nothing about the game or the graphics, and returns the same bytes and pictures a baked town would have, plus a `plan` of the ground it kept free for what the game builds.
+- `src/city/city_peoples.*` reads `assets/city/peoples.txt`, which says how each culture builds and where each religion worships. It knows nothing about the game.
 - Hooks: `game_scene.cpp` (`switch_scene`), `system_state.cpp` and `user_interactions.cpp` (mouse), `gui_province_window.cpp` (button), `assets/alice.gui`, `assets/alice.gfx`, `assets/localisation/en-US/alice.csv`.
 
 ## What the game changes
@@ -126,7 +127,21 @@ Invented towns use `city_gen::year_of` instead: there a "year" is only a scale o
 
 ## Invented towns
 
-`site_of` in `city_scene.cpp` describes the province: culture group (seven ways of building), terrain, religion, rivers and the direction of the sea. The province id is the seed, so a province always gets the same town and nothing is saved.
+`site_of` in `city_scene.cpp` describes the province: culture (seven ways of building), religion, terrain, rivers and the direction of the sea. The province id is the seed, so a province always gets the same town and nothing is saved.
+
+### Peoples
+
+`assets/city/peoples.txt` ties the names in a game's `common/cultures.txt` and `common/religion.txt` to a way of building (`houses`) and a building at the market (`faith`). It covers every culture and religion in the base game, Divergences of Darkness and HPM 0.4.6, apart from the base game's polar bears. The three use different names: Arabs are the group `arab` in the base game and `semitic` in Divergences of Darkness, for example.
+
+- A culture's own name goes before its group's, so a group needs one word and only its exceptions need more.
+- A name may stand in the file once. After a mistake none of the file is used, and the console names the line.
+- A name that isn't there is written in the console. Its houses then go by the continent, and its place of worship is a church.
+- `northern` becomes `new_world` in America, Oceania and Australia.
+- Another mod needs its new names added here and no code.
+
+The file is read each time an invented town is opened. Actions reads it the same way on each push that changes it (`tools/city_peoples`), and looks up a few names from each of the three.
+
+### Streets and houses
 
 Roads and a market come first, then streets that divide the land into blocks, then houses along the blocks. Each block carries the number of townspeople it takes before the town reaches it; over half the houses are later replaced by taller ones. Northern, southern and new world towns get ramparts and a moat, the others a stone wall.
 
