@@ -43,7 +43,7 @@ Work happens on the branch `city-view`.
 | gas light, light bulbs, electric light invented | street lamps and brighter windows, see "Street lights" |
 | date | snow in winter, where the province lies far enough north or south |
 
-The traces of a conquest come from three things the game saves: the province's nationalism, which starts at 20 years in a peace treaty, the date it last changed hands, and the `war_torn` modifier in Divergences of Darkness and HPM. `damage_of` in `city_life.cpp` turns them into 0 to 1. The ruins are not in the town file: `look::scars` tells the shader where to press the houses down to broken walls. The game doesn't say whether a change of hands without nationalism was a war, so that never gives ruins. A province taken from a subject nation does get nationalism, and so looks conquered.
+The traces of a conquest come from three things the game saves: the province's nationalism, which starts at 20 years in a peace treaty, the date it last changed hands, and the `war_torn` modifier in Divergences of Darkness and HPM. `damage_of` in `city_life.cpp` turns them into 0 to 1. The ruins are not in the town file: `look::scars` tells the shader where to press the houses down to broken walls. Little snow stays on them, so they are black in winter as well. The game doesn't say whether a change of hands without nationalism was a war, so that never gives ruins. A province taken from a subject nation does get nationalism, and so looks conquered.
 
 In Copenhagen the filled-in land waits for the game as well: the rail yards for railroad 2, the shipyard island for naval base 2, the north harbour for naval base 3, and the industrial quay for eight factory levels.
 

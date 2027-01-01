@@ -73,12 +73,12 @@ vec3 street_light(vec3 w) { float l = texture(lamp_map, (w.xz + 3400.) / 6800.).
 char const* const town_vs = R"(
 layout(location = 0) in vec4 pos; layout(location = 1) in vec4 life; layout(location = 2) in vec4 nrm; layout(location = 3) in vec4 col; layout(location = 4) in vec4 info;
 uniform mat4 vp, place;
-out vec3 w, n, c, local, flat_n; out vec4 inf;
+out vec3 w, n, c, local, flat_n; out vec4 inf; out float burnt;
 void main() {
 	local = pos.xyz * .05; float up = alive(life); vec3 p = local; p.y *= up;
 	if(up < .004) p = vec3(0., -900., 0.);
 	w = (place * vec4(p, 1.)).xyz; flat_n = nrm.xyz; n = mat3(place) * nrm.xyz; c = col.rgb; inf = info;
-	float hurt = ruin(w.xz);
+	float hurt = ruin(w.xz); burnt = hurt;
 	if(hurt > 0. && up >= .004) {
 		float left = fract(sin(dot(floor(w.xz * 2. + .5), vec2(12.9898, 78.233))) * 43758.5453);
 		w.y = mix(w.y, min(w.y, .7 + 6. * left * left), hurt); c = mix(c, vec3(.045, .04, .035) * (.6 + left), .78 * hurt); inf.y *= step(hurt, .4);
@@ -87,7 +87,7 @@ void main() {
 }
 )";
 char const* const town_fs = R"(
-in vec3 w, n, c, local, flat_n; in vec4 inf; out vec4 o;
+in vec3 w, n, c, local, flat_n; in vec4 inf; in float burnt; out vec4 o;
 float hs(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float bx(vec2 f, vec2 a, vec2 b, vec2 s) { vec2 q = clamp((f - a) / s + .5, 0., 1.) * clamp((b - f) / s + .5, 0., 1.); return q.x * q.y; }
 void main() {
@@ -108,7 +108,7 @@ void main() {
 		}
 	}
 	if(!gl_FrontFacing) m = -m;
-	col = whiten(col, m, w, 1.);
+	col = whiten(col, m, w, 1. - .85 * burnt); // soot shows through the snow
 	vec3 window = mix(mix(vec3(.62, .3, .08), vec3(1., .58, .2), gas), vec3(1.45, 1.1, .68), bulbs);
 	vec3 below = street_light(w) * (1. - smoothstep(1.5, mix(6., 10., electric), w.y));
 	o = finish(lit(col, m, w) + window * glow * night + col * below, w);
@@ -158,7 +158,7 @@ void main() {
 		vec3 v = normalize(eye - w), r = reflect(-v, n); float fr = .04 + .8 * pow(1. - max(v.y, 0.), 4.);
 		add = wet * (mix(sky_low, sky_top, clamp(r.y * 1.4, 0., 1.)) * fr + sun_col / 3. * min(pow(max(dot(r, sun_dir), 0.), 160.) * .9, .55) * fade); c = mix(c, c * (1. - fr), wet);
 	}
-	c = mix(whiten(c, vec3(0., 1., 0.), w, 1. - .5 * paved * (1. - smoothstep(.0, .05, c.g - c.r))), c, wet);
+	c = mix(whiten(c, vec3(0., 1., 0.), w, (1. - .5 * paved * (1. - smoothstep(.0, .05, c.g - c.r))) * (1. - .85 * ruin(w.xz) * paved)), c, wet);
 	o = finish(lit(c, vec3(0., 1., 0.), w) + add + c * street_light(w) * paved * (1. - wet) * (1. - ruin(w.xz)), w);
 }
 )";
