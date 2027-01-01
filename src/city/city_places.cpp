@@ -121,6 +121,38 @@ bool read_places(std::string_view text, layout& l, std::string& wrong) {
 	return true;
 }
 
+bool read_lamps(std::string_view text, std::vector<glm::vec2>& lamps, std::string& wrong) {
+	lamps.clear();
+	for(int32_t number = 1; !text.empty(); ++number) {
+		auto end = text.find('\n');
+		auto line = text.substr(0, end);
+		text.remove_prefix(end == std::string_view::npos ? text.size() : end + 1);
+		line = line.substr(0, line.find('#'));
+		float n[2] = {0.f, 0.f};
+		int32_t found = 0;
+		for(size_t at = 0; (at = line.find_first_not_of(" \t\r", at)) != std::string_view::npos; ++found) {
+			auto stop = std::min(line.size(), line.find_first_of(" \t\r", at));
+			float f = 0.f;
+			auto r = std::from_chars(line.data() + at, line.data() + stop, f);
+			if(found > 1 || r.ec != std::errc{} || r.ptr != line.data() + stop || !std::isfinite(f)) {
+				found = -1;
+				break;
+			}
+			n[found] = f;
+			at = stop;
+		}
+		if(found == 0)
+			continue;
+		if(found != 2) {
+			wrong = "line " + std::to_string(number) + ": a lamp takes east and north";
+			lamps.clear();
+			return false;
+		}
+		lamps.emplace_back(n[0], n[1]);
+	}
+	return true;
+}
+
 float year_of(std::vector<glm::vec2> const& growth, float people) {
 	if(people <= growth.front().x)
 		return growth.front().y;

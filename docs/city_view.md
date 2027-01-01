@@ -39,6 +39,7 @@ Work happens on the branch `city-view`.
 | won back by a country with a core | the flag at the same places for two years, no guards |
 | any other change of hands | a little building for two years |
 | blockade | no traffic, an enemy line in the Sound |
+| gas light, light bulbs, electric light invented | street lamps and brighter windows, see "Street lights" |
 | date | snow in winter, where the province lies far enough north or south |
 
 The traces of a conquest come from three things the game saves: the province's nationalism, which starts at 20 years in a peace treaty, the date it last changed hands, and the `war_torn` modifier in Divergences of Darkness and HPM. `damage_of` in `city_life.cpp` turns them into 0 to 1. The ruins are not in the town file: `look::scars` tells the shader where to press the houses down to broken walls. The game doesn't say whether a change of hands without nationalism was a war, so that never gives ruins. A province taken from a subject nation does get nationalism, and so looks conquered.
@@ -46,6 +47,30 @@ The traces of a conquest come from three things the game saves: the province's n
 In Copenhagen the filled-in land waits for the game as well: the rail yards for railroad 2, the shipyard island for naval base 2, the north harbour for naval base 3, and the industrial quay for eight factory levels.
 
 A real city's layout is read from its places file, Copenhagen's from `372_places.txt`. An invented town gets one from `set_aside` in `city_gen.cpp`.
+
+## Street lights
+
+Towns are dark at night until the owner of the province has the inventions, in Copenhagen as in invented towns:
+
+| Invention | In the town |
+| --- | --- |
+| none of them | no street lamps, and few and dim windows at night |
+| `gaslights` | lamp posts with warm light, and more and brighter windows |
+| `edison_light_bulb` | brighter, paler windows |
+| `electrical_lighting` | taller lamps with white light, and everything above |
+
+`look_around` reads the inventions, never the technology behind them: gas light comes from organic chemistry in the base game and HPM, and from inorganic chemistry in Divergences of Darkness, but the inventions have the same names in all three. A mod that renames them gets dark towns. Electric light needs no gas light first.
+
+The renderer gets a list of lamps and looks up in the mask and the zones when the ground under each is built over, so lamps follow the growing town and the fall of the walls. `make_lamps` also works out how well lit each spot of ground is, and keeps it in one picture that the ground and the walls of houses use. Lamps in ruins are out. Everything depends on `night` from the sky, so it shows at dusk (3) and night (4); the posts can be seen by day.
+
+Invented towns get their lamps from `light_streets` in `city_gen.cpp`. A real city has them in `<province>_lamps.txt`, made from its pictures and houses by
+
+    python tools/city_lamps/lamps.py assets/city 372
+
+which needs Pillow, NumPy and SciPy. Streets the picture hardly shows can be added in `tools/city_lamps/<province>_streets.txt`. Run it again if the town file or its pictures change.
+
+To see it without the game, `tools/city_look/city_lights.cpp` draws the pictures listed in `street_lights.txt` and `copenhagen_lights.txt`. Actions does so in `city-look.yml` and keeps the pictures with the run.
+Build these tools with Clang: g++ 13 with `-O2` gives invented towns a church and farms stretched far out of shape, which Clang and the Windows compiler don't.
 
 ## Place names
 
@@ -88,6 +113,8 @@ Named by the province id from the game files, here with Copenhagen's 372. A real
 | `ramparts yes` or `no` | room for guns and mills on the wall, yes if left out |
 | `mills yes` or `no` | windmills on every other bastion, yes if left out |
 | `name <east> <north> <up> <year> <walls> <text>` | a place name, the most important first. The year is the one it first shows, 0 for always. Walls is `always`, `with_walls` or `without_walls`. The text runs to the end of the line and is a localisation key or the name itself. |
+
+`372_lamps.txt` is an eighth file a city can do without: one street lamp a line, metres east and north. Without it the streets stay dark. See "Street lights".
 
 Everything but `people` can be left out, such as quays in a city without a harbour. A mistake in the file keeps the view from opening, and the console names the line. Actions reads every places file the same way on each push that changes one (`tools/city_places`), which checks the writing but not whether a spot is a sensible one.
 
