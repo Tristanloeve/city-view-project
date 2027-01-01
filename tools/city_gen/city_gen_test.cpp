@@ -6,6 +6,7 @@
 #include "city_gen.hpp"
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -83,6 +84,9 @@ report inspect(town const& t) {
 				fail("a building sticks out of its square");
 			if(q[1] < 0)
 				fail("a building goes underground");
+			for(auto const& g : t.places.posts)
+				if(std::hypot(parts[p].x + float(q[0]) * .05f - g.x, -parts[p].z - float(q[2]) * .05f - g.y) < 1.2f)
+					fail("a house stands on a guard post");
 			if(q[4] >= q[5])
 				fail("a building is torn down before it is built");
 			if(k % 3 == 0) {
@@ -97,6 +101,10 @@ report inspect(town const& t) {
 	for(auto const* p : {&t.land, &t.built, &t.mask, &t.far_land})
 		if(p->size <= 0 || p->rgba.size() != size_t(p->size) * size_t(p->size) * 4)
 			fail("a picture has the wrong size");
+	if(t.places.posts.size() < 3)
+		fail("nowhere to put guards");
+	if(t.places.fires.empty())
+		fail("nowhere for a fire");
 	return r;
 }
 

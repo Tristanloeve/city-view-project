@@ -24,6 +24,17 @@ float alive(vec4 life) {
 }
 )";
 
+// How badly the spot p (x and z) was hit in the last war. Ruins are not in the town file:
+// the houses in a scar are pressed down to broken walls, and rise again as it heals.
+char const* const scar_fn = R"(
+uniform vec4 scars[12]; uniform int scar_count;
+float ruin(vec2 p) {
+	float r = 0.;
+	for(int i = 0; i < scar_count; ++i) r = max(r, scars[i].w * (1. - smoothstep(.6, 1., length(p - scars[i].xy) / scars[i].z)));
+	return r;
+}
+)";
+
 char const* const light_fn = R"(
 uniform vec3 sun_dir, sun_col, hemi_up, hemi_down, sky_top, sky_low, eye;
 uniform float night, time, fog_near, fog_far, snow;
@@ -59,7 +70,13 @@ out vec3 w, n, c, local, flat_n; out vec4 inf;
 void main() {
 	local = pos.xyz * .05; float up = alive(life); vec3 p = local; p.y *= up;
 	if(up < .004) p = vec3(0., -900., 0.);
-	w = (place * vec4(p, 1.)).xyz; flat_n = nrm.xyz; n = mat3(place) * nrm.xyz; c = col.rgb; inf = info; gl_Position = vp * vec4(w, 1.);
+	w = (place * vec4(p, 1.)).xyz; flat_n = nrm.xyz; n = mat3(place) * nrm.xyz; c = col.rgb; inf = info;
+	float hurt = ruin(w.xz);
+	if(hurt > 0. && up >= .004) {
+		float left = fract(sin(dot(floor(w.xz * 2. + .5), vec2(12.9898, 78.233))) * 43758.5453);
+		w.y = mix(w.y, min(w.y, .7 + 6. * left * left), hurt); c = mix(c, vec3(.045, .04, .035) * (.6 + left), .78 * hurt); inf.y *= step(hurt, .4);
+	}
+	gl_Position = vp * vec4(w, 1.);
 }
 )";
 char const* const town_fs = R"(
@@ -122,7 +139,7 @@ void main() {
 		vec4 zn = texture(zone, q); float rising = dot(zn, zones * (1. - zones)) * 4.;
 		t = max(t, smoothstep(.45, .55, dot(zn, zones) + (ns(w.xz * .02) - .5) * rising * .8));
 		vec3 tw = texture(town, q).rgb; tw *= .9 + .2 * ns(w.xz * .8); c *= .92 + .16 * ns(w.xz * .35);
-		c = mix(c, tw, t); paved = t; c = mix(c, vec3(.1, .2, .19), smoothstep(.3, .7, k.b) * smoothstep(.3, .9, walls));
+		c = mix(c, tw, t); paved = t; c *= 1. - .55 * ruin(w.xz) * t * (.7 + .6 * ns(w.xz * .15)); c = mix(c, vec3(.1, .2, .19), smoothstep(.3, .7, k.b) * smoothstep(.3, .9, walls));
 	}
 	float wet = smoothstep(.03, .085, c.b - c.r); vec3 add = vec3(0.);
 	if(wet > .01) {
@@ -179,6 +196,12 @@ void u1(GLuint p, char const* n, float v) { glUniform1f(glGetUniformLocation(p, 
 void u3(GLuint p, char const* n, glm::vec3 v) { glUniform3fv(glGetUniformLocation(p, n), 1, glm::value_ptr(v)); }
 void um(GLuint p, char const* n, glm::mat4 const& m) { glUniformMatrix4fv(glGetUniformLocation(p, n), 1, GL_FALSE, glm::value_ptr(m)); }
 void ui(GLuint p, char const* n, int32_t v) { glUniform1i(glGetUniformLocation(p, n), v); }
+void set_scars(GLuint p, look const& l) {
+	glm::vec4 s[most_scars]; int32_t n = 0;
+	for(auto const& q : l.scars) if(q.w > 0.f && q.z > 0.f) s[n++] = glm::vec4(q.x, -q.y, q.z, q.w);
+	if(n) glUniform4fv(glGetUniformLocation(p, "scars"), n, glm::value_ptr(s[0]));
+	ui(p, "scar_count", n);
+}
 } // namespace
 
 GLuint renderer::program(char const* vs, char const* fs) {
@@ -189,8 +212,8 @@ GLuint renderer::program(char const* vs, char const* fs) {
 		return s;
 	};
 	bool lights = fs != none_fs;
-	std::string v = std::string(head) + (vs == sky_vs ? "uniform vec3 eye_pos;\n" : life_fn) + vs;
-	std::string f = std::string(head) + (fs == ground_fs ? "uniform float year, walls; uniform vec4 zones;\n" : "") + (lights ? light_fn : "") + fs;
+	std::string v = std::string(head) + (vs == sky_vs ? "uniform vec3 eye_pos;\n" : std::string(life_fn) + (vs == town_vs ? scar_fn : "")) + vs;
+	std::string f = std::string(head) + (fs == ground_fs ? "uniform float year, walls; uniform vec4 zones;\n" + std::string(scar_fn) : "") + (lights ? light_fn : "") + fs;
 	auto a = one(GL_VERTEX_SHADER, v), b = one(GL_FRAGMENT_SHADER, f); auto p = glCreateProgram(); glAttachShader(p, a); glAttachShader(p, b); glLinkProgram(p);
 	GLint ok = 0; glGetProgramiv(p, GL_LINK_STATUS, &ok);
 	if(!ok) { char log[2048]; glGetProgramInfoLog(p, 2048, nullptr, log); message += log; }
@@ -274,8 +297,9 @@ void renderer::common(GLuint p, glm::mat4 const& vp, look const& l) {
 }
 
 void renderer::scene(glm::mat4 const& vp, look const& l, bool shadow) {
-	auto p = shadow ? p_town_s : p_town; common(p, vp, l); glBindVertexArray(vao); auto place = glGetUniformLocation(p, "place");
+	auto p = shadow ? p_town_s : p_town; common(p, vp, l); set_scars(p, l); glBindVertexArray(vao); auto place = glGetUniformLocation(p, "place");
 	for(auto const& q : parts) { glUniformMatrix4fv(place, 1, GL_FALSE, glm::value_ptr(glm::translate(glm::mat4(1.f), glm::vec3(q.x, 0.f, q.z)))); glDrawElementsBaseVertex(GL_TRIANGLES, GLsizei(q.count), GL_UNSIGNED_INT, reinterpret_cast<void*>(size_t(q.first) * 4), GLint(q.base)); }
+	ui(p, "scar_count", 0); // what the game puts here stands whole
 	glVertexAttrib4f(1, 0.f, 9999.f, 0.f, 0.f); int32_t bound = -1;
 	for(auto const& t : things) {
 		if(t.model < 0 || size_t(t.model) >= models.size() || models[size_t(t.model)].count == 0) continue;
@@ -306,7 +330,7 @@ void renderer::draw(int32_t width, int32_t height, camera const& c, look const& 
 	glBindFramebuffer(GL_FRAMEBUFFER, shadow_fbo); glViewport(0, 0, shadow_size, shadow_size); glClear(GL_DEPTH_BUFFER_BIT); scene(shadow_vp, l, true);
 
 	glBindFramebuffer(GL_FRAMEBUFFER, target); glViewport(0, 0, width, height); glClear(GL_DEPTH_BUFFER_BIT); glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, shadow_tex); scene(vp, l, false);
-	common(p_ground, vp, l); char const* names[] = {"land", "town", "mask", "outer"}; for(int i = 0; i < 4; ++i) { glActiveTexture(GLenum(GL_TEXTURE0 + i)); glBindTexture(GL_TEXTURE_2D, tex[i]); ui(p_ground, names[i], i); } glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_2D, tex[4]); ui(p_ground, "zone", 5);
+	common(p_ground, vp, l); set_scars(p_ground, l); char const* names[] = {"land", "town", "mask", "outer"}; for(int i = 0; i < 4; ++i) { glActiveTexture(GLenum(GL_TEXTURE0 + i)); glBindTexture(GL_TEXTURE_2D, tex[i]); ui(p_ground, names[i], i); } glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_2D, tex[4]); ui(p_ground, "zone", 5);
 	glBindVertexArray(sheet_vao); u1(p_ground, "extent", half_size); ui(p_ground, "wide", 0); glDrawArrays(GL_TRIANGLES, 0, 6); u1(p_ground, "extent", 22000.f); ui(p_ground, "wide", 1); glDrawArrays(GL_TRIANGLES, 0, 6);
 	common(p_sky, vp, l); um(p_sky, "inv", glm::inverse(vp)); u3(p_sky, "eye_pos", eye); glBindVertexArray(empty_vao); glDrawArrays(GL_TRIANGLES, 0, 3);
 
