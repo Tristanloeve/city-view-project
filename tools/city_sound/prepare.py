@@ -28,14 +28,15 @@ CUTS = {
     'fire': ('Dry grass burning in open fireplace.ogg', 1, 24, GOES_ON, (10000, 0)),
     'bells': ('Churchbells.ogg', 0, 46, ONCE, (5000, .35)),
     'call': ('The Adhan - Muslim Call to Prayer - Aaqib Azeez.mp3', .4, 85, ONCE, (4000, .5)),
-    'gong': ('Gong or bell vibrant.ogg', 0, 16, ONCE, (5000, .3)),
+    'gong': ('Gong or bell vibrant.ogg', 0, 13, ONCE, (5000, .3)),
     'handbell': ('Striking a bell 15cm large.ogg', 15.3, 24, ONCE, (8000, .3)),
     'cart_1': ('yell-YELLhorsebackriders20150616T06.mp3', 1, 25, ONCE, (9000, 0)),
     'cart_2': ('WWS Horseshoesonstonepavedstreet.ogg', 26, 47, ONCE, (9000, 0)),
     'gulls_1': ('Gulls above the street at dawn.ogg', 3.4, 13, ONCE, (9000, .15)),
     'gulls_2': ('Gulls above the street at dawn.ogg', 20.5, 34, ONCE, (9000, .15)),
     'ship_bell': ('WWS IcebreakerKunashipsbell.ogg', 0, 7, ONCE, (8000, .2)),
-    'ship_whistle': ('WWS Steamwhistle.ogg', 0, 9, ONCE, (4000, .5)),
+    # on Commons this is WWS Steamwhistle.ogg, and Windows cannot keep that next to the locomotive's WWS SteamWhistle.ogg
+    'ship_whistle': ('WWS Steamwhistle of the Nixe.ogg', 0, 9, ONCE, (4000, .5)),
     'train': ('WWS SteamWhistle.ogg', .6, 7.2, ONCE, (4000, .5)),
     'cannon': ('nri-cannon.mp3', 0, 2.7, ONCE, (1800, .7)),
     'muskets': ('nri-battlesounds.mp3', 0, 5.2, ONCE, (3000, .5)),
@@ -83,7 +84,7 @@ def wind(seconds=28):
 
 def level(x, kind):
     if kind == GOES_ON:  # as loud as each other, and no single knock much louder than the rest
-        x = x / np.sqrt((x ** 2).mean()) * .11
+        x = x / np.sqrt((x ** 2).mean()) * .17
     else:
         x = x / np.abs(x).max() * 1.2
     return np.where(np.abs(x) > .5, np.sign(x) * (.5 + .4 * np.tanh((np.abs(x) - .5) / .4)), x)

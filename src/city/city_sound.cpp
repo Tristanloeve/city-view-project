@@ -134,9 +134,9 @@ mixture listen(happenings const& h, look const& l, layout const& here, camera co
 	if(!trouble) {
 		auto tower = from({0.f, 0.f}, 1300.f);
 		switch(belief) {
-		case faith::church: now_and_then(cue::bells, tower, .6f, night ? 260.f : 100.f); break;
-		case faith::mosque: now_and_then(cue::call, tower, .5f, 240.f); break;
-		case faith::pagoda: now_and_then(cue::gong, tower, .6f, night ? 160.f : 70.f); break;
+		case faith::church: now_and_then(cue::bells, tower, .36f, night ? 300.f : 150.f); break;
+		case faith::mosque: now_and_then(cue::call, tower, .36f, 270.f); break;
+		case faith::pagoda: now_and_then(cue::gong, tower, .45f, night ? 160.f : 70.f); break;
 		case faith::temple: now_and_then(cue::handbell, tower, .5f, night ? 160.f : 45.f); break;
 		case faith::none: break;
 		}
@@ -176,7 +176,7 @@ namespace {
 constexpr float rate = 48000.f;
 
 struct recording {
-	std::vector<float> wave; // one channel
+	std::vector<int16_t> wave; // one channel
 	float pace = 1.f;        // how far to move for each of ours
 };
 struct part { // where a recording goes
@@ -203,11 +203,11 @@ struct library {
 recording decode(std::vector<char> const& file, bool goes_on) {
 	recording r;
 	ma_decoder d;
-	auto wanted = ma_decoder_config_init(ma_format_f32, 1, 0);
+	auto wanted = ma_decoder_config_init(ma_format_s16, 1, 0);
 	if(file.empty() || ma_decoder_init_memory(file.data(), file.size(), &wanted, &d) != MA_SUCCESS)
 		return r;
 	r.pace = float(d.outputSampleRate) / rate;
-	float some[4096];
+	int16_t some[4096];
 	ma_uint64 got = 0;
 	while(r.wave.size() < 48000u * 180u && ma_decoder_read_pcm_frames(&d, some, 4096, &got) == MA_SUCCESS && got > 0)
 		r.wave.insert(r.wave.end(), some, some + got);
@@ -217,11 +217,11 @@ recording decode(std::vector<char> const& file, bool goes_on) {
 	if(goes_on) { // let the end run over into the beginning, so that it can go round
 		if(r.wave.size() < 2 * edge + 3 * seam)
 			return recording{};
-		std::vector<float> round(r.wave.begin() + ptrdiff_t(edge), r.wave.end() - ptrdiff_t(edge));
+		std::vector<int16_t> round(r.wave.begin() + ptrdiff_t(edge), r.wave.end() - ptrdiff_t(edge));
 		size_t n = round.size() - seam;
 		for(size_t i = 0; i < seam; ++i) {
 			float t = float(i) / float(seam) * 1.5708f;
-			round[i] = round[i] * std::sin(t) + round[n + i] * std::cos(t);
+			round[i] = int16_t(std::clamp(float(round[i]) * std::sin(t) + float(round[n + i]) * std::cos(t), -32767.f, 32767.f));
 		}
 		round.resize(n);
 		r.wave = std::move(round);
@@ -248,7 +248,8 @@ float sample(recording const& r, double at, bool goes_on) {
 	if(j >= n)
 		j = goes_on ? 0 : n - 1;
 	float f = float(at - double(i));
-	return r.wave[i] + (r.wave[j] - r.wave[i]) * f;
+	float a = float(r.wave[i]), b = float(r.wave[j]);
+	return (a + (b - a) * f) / 32768.f;
 }
 
 } // namespace
@@ -259,7 +260,7 @@ struct sounds::works {
 		cue kind;
 		double at = 0.;
 		float speed = 1.f, lean = 0.f;
-		fader f;
+		fader f = {};
 	};
 
 	std::mutex lock; // for what the sound card's thread reads: everything down to the line

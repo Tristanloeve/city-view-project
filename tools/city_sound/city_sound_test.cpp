@@ -224,7 +224,8 @@ int main(int n, char** a) {
 	check(loudest(none, none.size() / 2, none.size()) == 0.f, "silent at volume 0");
 	play(s, read, 2.f, 1.f, peace, day, here, above(450.f, 0.f, 300.f), still);
 	std::vector<float> left(48000 * 2 * 3);
-	s.mix(left.data(), left.size() / 2);
+	for(size_t i = 0; i < left.size(); i += 1600)
+		s.mix(left.data() + i, 800);
 	check(loudest(left, left.size() / 2, left.size()) == 0.f, "silent when nobody draws the town");
 
 	sounds empty;
