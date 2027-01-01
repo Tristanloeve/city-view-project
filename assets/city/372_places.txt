@@ -204,10 +204,30 @@ rail 540 1435 660 1650 580 2000 520 2400 400 2850 250 3300 50 4000 -400 5700
 # where trading ships sail
 lane -340 -2000 -120 -1500 110 -1210 440 -850 800 -440 1140 -120 1390 460 1530 1140 1660 1900 2100 2900 3700 4300 6300 6300
 
+# Christiansborg, from where the country is ruled. It stands on the real palace's ground and is the same size,
+# but has its tower from the start of the game. Everything after the first line is measured from the middle of the
+# front on Slotspladsen: outwards, and to the left when looking out.
+seat 232.1 -428.1 0.617
+seat_wing -26.5 -58 0 57.5 24
+seat_wing -121.5 34 -20 57.5 24
+seat_wing -121.5 -58 -20 -34.5 24
+seat_wing -121.5 27 -104.5 50 24
+seat_wing -121.5 -50 -104.5 -29.5 24
+seat_wing -104.5 18.5 -86 40 17
+seat_wing -104.5 -40 -86 -20 17
+seat_wing -24 36 2.4 56 25.5
+seat_wing -24 -56.5 2.4 -36 25.5
+seat_tower -26 0 8 95
+seat_square 2 42 -50 46
+seat_yard -240 -150 -42 50
+# the riding ground survived the fires, so it is there from the start, and the town file's own palace is left out
+always_there 1906 -30 -660 240 -660 240 -385 -30 -385
+leave_out 1906 165.8 -548.1 270.2 -474.1 202.1 -378.1 97.7 -452.1
+
 # place names, the most important first: east, north, up, the year it first shows, whether the walls matter, and the name
 name 1084 -757 92 0 always Vor Frelsers Kirke
 name 443 -510 58 0 always Børsen
-name 103 -522 40 0 always Christiansborg
+name 210.9 -443.2 100 0 always Christiansborg
 name -27 600 46 0 always Rosenborg
 name -107 113 45 0 always Rundetårn
 name 960 1300 22 0 always Kastellet

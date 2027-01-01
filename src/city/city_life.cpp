@@ -247,7 +247,7 @@ void life::move_to(layout const& l) {
 	rails.clear();
 	station.clear();
 	sea_lane = track{};
-	camp = foe_camp = flag = -1;
+	camp = foe_camp = flag = seat_shown = -1;
 }
 
 void life::make_models(renderer& gl) {
@@ -669,6 +669,15 @@ void life::update(renderer& gl, look& l, happenings const& h, float dt) {
 	if(h.fort_rising && !here.bastions.empty()) {
 		auto const& b = here.bastions[here.bastions.size() / 2];
 		put(scaffold, stand(b.x + std::cos(b.turn) * 62.f, b.y + std::sin(b.turn) * 62.f, 0.f, b.turn + pi * .5f));
+	}
+
+	// the building the country is ruled from
+	if(here.rulers.stands()) {
+		if(seat_shown < 0 || !(seat_power == h.government)) {
+			seat_power = h.government;
+			seat_shown = gl.set_model(seat_shown, seat_model(here.rulers, seat_power));
+		}
+		put(seat_shown, stand(here.rulers.x, here.rulers.y, 0.f, here.rulers.turn));
 	}
 
 	// armies, sieges and trouble

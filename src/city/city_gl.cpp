@@ -234,7 +234,52 @@ void renderer::make_earth(earthwork& e, int16_t const* s, size_t nv, uint32_t co
 	glGenBuffers(1, &e.ibo); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, e.ibo); glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(ni * 4), ix, GL_STATIC_DRAW); e.count = GLsizei(ni);
 }
 
-bool renderer::load(char const* data, size_t size, picture land, picture town, picture mask, picture far_land, picture zone) {
+// Whole triangles are judged by their middle, so that a neighbour who shares the line of a wall is left alone
+void renderer::make_over(std::vector<makeover> const& changes, char const* vertices, size_t count, char const* indices) {
+	if(changes.empty())
+		return;
+	auto holds = [](std::vector<glm::vec2> const& r, glm::vec2 q) {
+		bool in = false;
+		for(size_t i = 0, j = r.size() - 1; i < r.size(); j = i++)
+			if((r[i].y > q.y) != (r[j].y > q.y) && q.x < (r[j].x - r[i].x) * (q.y - r[i].y) / (r[j].y - r[i].y) + r[i].x)
+				in = !in;
+		return in;
+	};
+	glBindBuffer(GL_ARRAY_BUFFER, vbo);
+	for(auto const& p : parts)
+		for(uint32_t t = 0; t + 2 < p.count; t += 3) {
+			size_t at[3];
+			int16_t v[3][8]; // position and life
+			glm::vec2 middle(0.f);
+			bool sound = true;
+			for(uint32_t k = 0; k < 3; ++k) {
+				uint32_t i;
+				std::memcpy(&i, indices + (size_t(p.first) + t + k) * 4, 4);
+				at[k] = size_t(p.base) + i;
+				if(at[k] >= count) {
+					sound = false;
+					break;
+				}
+				std::memcpy(v[k], vertices + at[k] * 28, 16);
+				middle += glm::vec2(p.x + float(v[k][0]) * .05f, -p.z - float(v[k][2]) * .05f) / 3.f;
+			}
+			if(!sound)
+				continue;
+			for(auto const& c : changes) {
+				bool fresh = v[0][4] == c.year, old = v[0][5] == c.year;
+				if((!fresh && !old) || !holds(c.inside, middle))
+					continue;
+				int16_t born = 0, died = old || c.gone ? int16_t(1) : v[0][5]; // torn down long before any year a town can have
+				int16_t const span[2] = {born, died};
+				for(auto i : at)
+					glBufferSubData(GL_ARRAY_BUFFER, GLintptr(i * 28 + 8), 4, span);
+				if(c.gone)
+					break; // nothing later in the list brings it back
+			}
+		}
+}
+
+bool renderer::load(char const* data, size_t size, picture land, picture town, picture mask, picture far_land, picture zone, std::vector<makeover> const& changes) {
 	unload(); uint32_t hd[3];
 	if(size < 16 || std::memcmp(data, "CITY", 4) != 0) { message = "not a town file"; return false; }
 	std::memcpy(hd, data + 4, 12); if(hd[0] != 1 || hd[1] > 4096 || hd[2] != 7) { message = "unknown town file version"; return false; }
@@ -248,6 +293,7 @@ bool renderer::load(char const* data, size_t size, picture land, picture town, p
 	glVertexAttribPointer(0, 4, GL_SHORT, GL_FALSE, 28, nullptr); glVertexAttribPointer(1, 4, GL_SHORT, GL_FALSE, 28, reinterpret_cast<void*>(8)); glVertexAttribPointer(2, 4, GL_BYTE, GL_TRUE, 28, reinterpret_cast<void*>(16)); glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, GL_TRUE, 28, reinterpret_cast<void*>(20)); glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, GL_FALSE, 28, reinterpret_cast<void*>(24));
 	for(GLuint i = 0; i < 5; ++i) glEnableVertexAttribArray(i);
 	glGenBuffers(1, &ibo); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo); glBufferData(GL_ELEMENT_ARRAY_BUFFER, len[1], blk[1], GL_STATIC_DRAW);
+	make_over(changes, blk[0], len[0] / 28, blk[1]);
 	auto copy16 = [&](int i) { std::vector<int16_t> r(len[i] / 2); std::memcpy(r.data(), blk[i], r.size() * 2); return r; }; auto copy32 = [&](int i) { std::vector<uint32_t> r(len[i] / 4); std::memcpy(r.data(), blk[i], r.size() * 4); return r; };
 	auto tr = copy16(2); make_trees(tr.data(), tr.size() / 7); { auto v = copy16(3); auto x = copy32(4); make_earth(west, v.data(), v.size() / 3, x.data(), x.size()); } { auto v = copy16(5); auto x = copy32(6); make_earth(east, v.data(), v.size() / 3, x.data(), x.size()); }
 	float sq[] = {-1, -1, 1, 1, 1, -1, -1, -1, -1, 1, 1, 1}; GLuint sb; glGenVertexArrays(1, &sheet_vao); glBindVertexArray(sheet_vao); glGenBuffers(1, &sb); glBindBuffer(GL_ARRAY_BUFFER, sb); glBufferData(GL_ARRAY_BUFFER, sizeof(sq), sq, GL_STATIC_DRAW); glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 8, nullptr); glEnableVertexAttribArray(0);

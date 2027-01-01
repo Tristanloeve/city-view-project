@@ -12,6 +12,7 @@
 #include "map_modes.hpp"
 #include "military.hpp"
 #include "opengl_wrapper.hpp"
+#include "politics.hpp"
 #include "simple_fs.hpp"
 #include <algorithm>
 #include <chrono>
@@ -45,6 +46,9 @@ struct view_state {
 	look town;
 	life doings;
 	happenings now_here;
+	flag_picture flag;
+	dcon::national_identity_id flag_of;
+	dcon::government_flag_id flag_kind;
 	std::vector<label> names;
 	uint16_t name_font = 0;
 	bool show_names = true;
@@ -293,7 +297,7 @@ bool load_town(sys::state& state, dcon::province_id p, int32_t id) {
 	auto a = ogl::load_stb_image(*land), b = ogl::load_stb_image(*built), c = ogl::load_stb_image(*mask), d = ogl::load_stb_image(*far_land), e = ogl::load_stb_image(*zones);
 	auto pic = [](ogl::image const& i) { return picture{i.data, i.size_x, i.size_y}; };
 	auto content = simple_fs::view_contents(*town);
-	if(!a.data || !b.data || !c.data || !d.data || !e.data || !v.gl.load(content.data, content.file_size, pic(a), pic(b), pic(c), pic(d), pic(e)))
+	if(!a.data || !b.data || !c.data || !d.data || !e.data || !v.gl.load(content.data, content.file_size, pic(a), pic(b), pic(c), pic(d), pic(e), here.changes))
 		return false;
 	v.growth = here.growth;
 	v.doings.move_to(here);
@@ -326,6 +330,35 @@ trade trade_of(std::string_view name) { // from the building names the game and 
 uint32_t colour_of(sys::state& state, dcon::nation_id n) {
 	auto c = state.world.nation_get_color(n);
 	return uint32_t(sys::int_red_from_int(c)) << 16 | uint32_t(sys::int_green_from_int(c)) << 8 | uint32_t(sys::int_blue_from_int(c));
+}
+
+// The flag the game shows for whoever holds the town, in few colours. Only while drawing, because it asks the graphics card.
+void read_flag(sys::state& state) {
+	auto holder = state.world.province_get_nation_from_province_control(v.province);
+	auto tag = holder ? state.world.nation_get_identity_from_identity_holder(holder) : dcon::national_identity_id{};
+	auto kind = holder ? culture::get_current_flag_type(state, holder) : dcon::government_flag_id{};
+	if(tag == v.flag_of && kind == v.flag_kind)
+		return;
+	v.flag_of = tag;
+	v.flag_kind = kind;
+	v.flag = flag_picture{};
+	auto texture = tag ? ogl::get_flag_handle(state, tag, kind) : GLuint(0);
+	if(!texture)
+		return; // the country's colour will have to do
+	GLint before = 0, w = 0, h = 0, packing = 4;
+	glGetIntegerv(GL_TEXTURE_BINDING_2D, &before);
+	glGetIntegerv(GL_PACK_ALIGNMENT, &packing);
+	glBindTexture(GL_TEXTURE_2D, texture);
+	glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &w);
+	glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &h);
+	if(w >= flag_picture::w && h >= flag_picture::h && w <= 4096 && h <= 4096) {
+		std::vector<uint8_t> dots(size_t(w) * size_t(h) * 4);
+		glPixelStorei(GL_PACK_ALIGNMENT, 1);
+		glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, dots.data());
+		glPixelStorei(GL_PACK_ALIGNMENT, packing);
+		v.flag = shrink_flag(dots.data(), w, h);
+	}
+	glBindTexture(GL_TEXTURE_2D, GLuint(before));
 }
 
 // Everything the view needs to know, read at the moment the rest of the interface reads it too
@@ -403,6 +436,13 @@ happenings look_around(sys::state& state, dcon::province_id p) {
 	auto flying = h.taken ? holder : owner;
 	h.colour = h.rebels ? 0x8b1e1e : flying ? colour_of(state, flying) : 0x777777;
 
+	auto rulers = owner ? state.world.nation_get_government_type(owner) : dcon::government_type_id{};
+	auto banner = rulers ? state.world.government_type_get_flag(rulers) : dcon::government_flag_id{};
+	h.government.by = rule_of(banner ? state.to_string_view(state.world.government_flag_get_filename(banner)) : std::string_view{}, owner && state.world.nation_get_capital(owner) == p);
+	h.government.elections = owner && politics::has_elections(state, owner);
+	h.government.lost = h.taken || h.rebels;
+	h.government.colour = h.colour;
+
 	float total = state.world.province_get_demographics(p, demographics::total);
 	h.anger = total > 0.f ? state.world.province_get_demographics(p, demographics::militancy) / total : 0.f;
 	h.people = townspeople(state, p);
@@ -451,6 +491,12 @@ void render(sys::state& state) {
 	v.town.year += (year - v.town.year) * g;
 	v.town.walls += (walls - v.town.walls) * g;
 
+	if(v.now_here.rebels) // they have no flag of their own
+		v.now_here.government.flag = flag_picture{};
+	else {
+		read_flag(state);
+		v.now_here.government.flag = v.flag;
+	}
 	v.doings.update(v.gl, v.town, v.now_here, dt);
 
 	GLint target = 0;
