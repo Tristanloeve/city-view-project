@@ -18,7 +18,7 @@ namespace {
 std::vector<spot> spots(std::vector<city_gen::place> const& l) {
 	std::vector<spot> r;
 	for(auto const& q : l)
-		r.push_back({q.x, q.y, q.turn, q.far});
+		r.push_back({q.x, q.y, q.turn, q.distant});
 	return r;
 }
 std::vector<glm::vec2> line(std::vector<city_gen::place> const& l) {

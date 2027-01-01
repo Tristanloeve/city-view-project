@@ -50,7 +50,7 @@ struct happenings {
 
 struct spot { // metres east and north of the middle, and a direction counter-clockwise from east
 	float x = 0.f, y = 0.f, turn = 0.f;
-	float far = 0.f; // how far out it is as the town grows, 0 for plain distance
+	float distant = 0.f; // how far out it is as the town grows, 0 for plain distance
 };
 
 struct name_tag {

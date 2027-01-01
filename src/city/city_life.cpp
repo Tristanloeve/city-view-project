@@ -732,7 +732,7 @@ void life::update(renderer& gl, look& l, happenings const& h, float dt) {
 		for(auto const& s : ground) {
 			if(n >= std::min(regiments, 16))
 				break;
-			if((s.far > 0.f ? s.far : glm::length(glm::vec2(s.x, s.y))) < town + 130.f)
+			if((s.distant > 0.f ? s.distant : glm::length(glm::vec2(s.x, s.y))) < town + 130.f)
 				continue;
 			put(model, stand(s.x, s.y, 0.f, s.turn));
 			gl.smoke.push_back(cloud(s.x + 10.f, s.y + 20.f, 1.f, .22f, 0.f, .8f));

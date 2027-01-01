@@ -55,7 +55,7 @@ struct picture {
 
 struct place { // metres east and north of the market, and a direction counter-clockwise from east
 	float x = 0.f, y = 0.f, turn = 0.f;
-	float far = 0.f; // for camps: how far the town has to reach before it gets here
+	float distant = 0.f; // for camps: how far the town has to reach before it gets here
 };
 
 // Ground kept free for what the game puts in a town: works, railways, ships, camps and forts

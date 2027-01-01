@@ -840,7 +840,8 @@ struct builder {
 			};
 			ease();
 			size_t yard = std::min<size_t>(5, g.size()); // the station stands on level ground
-			std::fill_n(g.begin(), yard, *std::min_element(g.begin(), g.begin() + ptrdiff_t(yard)));
+			bool low = to_water({r[0].x, r[0].y}) < 190.f; // the banks are as low as the water
+			std::fill_n(g.begin(), yard, low ? 0.f : *std::min_element(g.begin(), g.begin() + ptrdiff_t(yard)));
 			ease();
 			std::fill_n(g.begin(), yard, g[yard - 1]); // also where the line falls away from it
 			grade.push_back(g);
@@ -1024,16 +1025,16 @@ struct builder {
 			}
 		}
 		float lo[2] = {1e9f, 1e9f}, hi[2] = {-1e9f, -1e9f};
-		vec axis[2] = {dir, left_of(dir)};
+		vec ways[2] = {dir, left_of(dir)};
 		for(auto const& p : c)
 			for(int32_t k = 0; k < 2; ++k) {
-				lo[k] = std::min(lo[k], dot(p.p, axis[k]));
-				hi[k] = std::max(hi[k], dot(p.p, axis[k]));
+				lo[k] = std::min(lo[k], dot(p.p, ways[k]));
+				hi[k] = std::max(hi[k], dot(p.p, ways[k]));
 			}
 		int32_t k = hi[0] - lo[0] > hi[1] - lo[1] ? 0 : 1;
-		vec n = turned(axis[k], d.in(-look.crooked, look.crooked));
+		vec n = turned(ways[k], d.in(-look.crooked, look.crooked));
 		float stray = look.grid ? 0.f : .1f;
-		vec through = m + axis[k] * ((hi[k] - lo[k]) * d.in(-stray, stray));
+		vec through = m + ways[k] * ((hi[k] - lo[k]) * d.in(-stray, stray));
 		float half = out < 260.f ? 2.8f : 4.2f, at = dot(through, n);
 		shape one = clip(c, n, at, half), two = clip(c, n * -1.f, -at, half);
 		if(one.size() < 3 || two.size() < 3) {
@@ -1308,7 +1309,7 @@ struct builder {
 					if(inside(q, 90.f) && to_water(q) > 60.f && to_road(q) > 55.f && off_rails(q, 60.f) && steep(q) < rough && std::all_of(kept.works.begin(), kept.works.end(), [&](place const& o) { return length(vec{o.x, o.y} - q) > 130.f; }))
 					{
 						auto camp = facing(q, left_of(dir));
-						camp.far = nearness(q);
+						camp.distant = nearness(q);
 						(k ? kept.foes : kept.friends).push_back(camp);
 					}
 				}
