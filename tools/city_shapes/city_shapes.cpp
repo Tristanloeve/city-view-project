@@ -41,6 +41,7 @@ layout layout_of(city_gen::town const& t) { // as in city_scene.cpp
 	l.bastions = spots(p.bastions);
 	l.outworks = spots(p.outworks);
 	l.fires = spots(p.fires);
+	l.posts = spots(p.posts);
 	l.friends = spots(p.friends);
 	l.foes = spots(p.foes);
 	for(auto const& r : p.rails)

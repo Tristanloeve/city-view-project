@@ -18,6 +18,7 @@ Work happens on the branch `city-view`.
 - `src/city/city_places.cpp` reads a real city's places file into such a `layout`.
 - `src/city/city_scene.*` connects it to the game: scene properties, input, and `look_around`, which reads the province into `happenings`. That only runs in `on_game_state_update` and when the view opens, never while drawing.
 - `src/city/city_gen.*` invents a town when there is no town file. It knows nothing about the game or the graphics, and returns the same bytes and pictures a baked town would have, plus a `plan` of the ground it kept free for what the game builds.
+- `src/city/city_size.hpp` says how far an invented town reaches for its number of townspeople.
 - `src/city/city_peoples.*` reads `assets/city/peoples.txt`, which says how each culture builds and where each religion worships. It knows nothing about the game.
 - Hooks: `game_scene.cpp` (`switch_scene`), `system_state.cpp` and `user_interactions.cpp` (mouse), `gui_province_window.cpp` (button), `assets/alice.gui`, `assets/alice.gfx`, `assets/localisation/en-US/alice.csv`.
 
@@ -34,8 +35,14 @@ Work happens on the branch `city-view`.
 | own and allied regiments here | a camp on the common to the south |
 | enemy regiments, siege, occupation | a camp to the north, gun smoke, fires |
 | rebels, high militancy | fires |
+| conquered in a war | blocks in ruins for half a year, then scaffolding, and whole again after six years |
+| foreign rule after a conquest, or an occupation | guards and the owner's flag at the market and the gates, fewer as nationalism wears off over 20 years |
+| won back by a country with a core | the flag at the same places for two years, no guards |
+| any other change of hands | a little building for two years |
 | blockade | no traffic, an enemy line in the Sound |
 | date | snow in winter, where the province lies far enough north or south |
+
+The traces of a conquest come from three things the game saves: the province's nationalism, which starts at 20 years in a peace treaty, the date it last changed hands, and the `war_torn` modifier in Divergences of Darkness and HPM. `damage_of` in `city_life.cpp` turns them into 0 to 1. The ruins are not in the town file: `look::scars` tells the shader where to press the houses down to broken walls. The game doesn't say whether a change of hands without nationalism was a war, so that never gives ruins. A province taken from a subject nation does get nationalism, and so looks conquered.
 
 In Copenhagen the filled-in land waits for the game as well: the rail yards for railroad 2, the shipyard island for naval base 2, the north harbour for naval base 3, and the industrial quay for eight factory levels.
 
@@ -73,7 +80,8 @@ Named by the province id from the game files, here with Copenhagen's 372. A real
 | `crane` | on the quay, reaching out over the water |
 | `navy`, `anchorage`, `blockade` | warships in port, those there is no room for, and the enemy line |
 | `bastion`, `outwork` | on the wall and in front of it, facing out |
-| `fire` | among the houses |
+| `fire` | among the houses, for fires and for ruins after a war. Keep it some 60 m from a landmark. |
+| `post` | an open spot for guards, facing the way they look |
 | `friends`, `foes` | camps, clear of the city at its largest |
 | `rail <east> <north> <east> <north> ...` | a railway from its station outwards. The first is used from railroad 1, the rest from railroad 3. |
 | `lane <east> <north> <east> <north> ...` | where trading ships sail, at most one |
@@ -116,7 +124,20 @@ To look at the prototype, run `npx http-server prototype` in the same folder and
 
 `town_year` in `city_scene.cpp` turns townspeople (everyone but farmers, labourers and slaves, times four) into the year the real city was that big, from the `people` lines in its places file. Before the first line and after the last the town stands still.
 
-Invented towns use `city_gen::year_of` instead: there a "year" is only a scale of size, from 800 to 1.5 million townspeople.
+Invented towns use `city_gen::year_of` instead: there a "year" is only a scale of size, from 800 to 4 million townspeople.
+
+`city_size.hpp` says how far an invented town reaches: 12,000 people on each square kilometre up to 100,000, and after that it fills up as well as spreads, as Copenhagen did. It stops spreading at 2 million and only gets taller from there. Roughly, before water and ragged edges:
+
+| Townspeople | From the market | People on a km² |
+| --- | --- | --- |
+| 20,000 | 0.7 km | 12,000 |
+| 100,000 | 1.6 km | 12,000 |
+| 200,000 | 1.9 km | 18,000 |
+| 500,000 | 2.3 km | 31,000 |
+| 1 million | 2.6 km | 47,000 |
+| 2 million | 3.0 km | 71,000 |
+
+The detailed ground is a square that reaches 3.4 km to each side, so a larger town would need a larger ground.
 
 ## Invented towns
 
@@ -140,8 +161,12 @@ Roads and a market come first, then streets that divide the land into blocks, th
 
 It takes about half a second and 20 to 60 MB while a town is opened. To check it without the game, or to write a town to disk:
 
-    c++ -std=c++20 -O2 -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp -o city_gen_test
+    clang++ -std=c++20 -O2 -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp -o city_gen_test
     city_gen_test check 1 60
+
+Use clang, as above. GCC 15 makes a different town, with churches and farms drawn out of shape.
+
+`tools/city_look/city_look.cpp` draws a town to a picture without the game, for instance three years after a conquest, and `city_past_test.cpp` checks the rules for it. Actions runs both on each push that changes how a town is made or drawn (`city-look.yml`), and keeps the pictures as `city-look`.
 
 ## Building
 

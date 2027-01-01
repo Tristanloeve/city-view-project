@@ -1,4 +1,5 @@
 #include "city_gen.hpp"
+#include "city_size.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -15,8 +16,7 @@ namespace {
 constexpr float pi = 3.14159265f;
 constexpr float half_size = 3400.f;     // the detailed ground, as the renderer expects it
 constexpr float far_half = 10000.f;     // the coarse ground around it
-constexpr float town_radius = 2400.f;   // nothing is built further out than this
-constexpr float people_per_km2 = 12000.f;
+constexpr float town_radius = city_size::edge; // nothing is built further out than this
 constexpr int16_t always = 1700, never = 9999;
 constexpr int16_t last_year = 1985;     // the ground shader ignores years from 1990 on
 
@@ -242,10 +242,12 @@ constexpr rgb deep = hex(0x46686c), shallow = hex(0x54828a);
 
 // ---------- growth ----------
 
-constexpr float smallest = 800.f, largest = 1500000.f;
-
 float year_at(float reach) { // the town needs this many people before it gets this far out
-	return year_of(people_per_km2 * pi * reach * reach / 1000000.f);
+	return year_of(city_size::people_at(reach));
+}
+
+float overgrown_at(float reach) { // the same for what has to give way, which is nothing where the town never gets
+	return reach > city_size::widest ? 9999.f : year_at(reach);
 }
 
 int16_t as_year(float y) {
@@ -654,15 +656,19 @@ struct builder {
 
 	// ----- outline -----
 
+	float lean(float out) const { // the largest towns fill the ground, so they have to be rounder
+		return mix(longer, std::min(longer, 1.1f), ramp(1100.f, 3000.f, out));
+	}
 	float spread(vec p) const { // distance from the middle, measured in the shape of the town
-		float a = dot(p, axis) / longer, b = dot(p, left_of(axis)) * longer;
+		float k = lean(length(p)), a = dot(p, axis) / k, b = dot(p, left_of(axis)) * k;
 		if(!squarish)
 			return std::sqrt(a * a + b * b);
 		float m = std::max(std::abs(a), std::abs(b)), n = std::min(std::abs(a), std::abs(b)) / std::max(m, 1e-6f);
 		return 1.1f * m * std::pow(1.f + std::pow(n, 6.f), 1.f / 6.f);
 	}
 	vec stretched(vec p) const { // from a round town to this one
-		return axis * (dot(p, axis) * longer) + left_of(axis) * (dot(p, left_of(axis)) / longer);
+		float k = lean(length(p));
+		return axis * (dot(p, axis) * k) + left_of(axis) * (dot(p, left_of(axis)) / k);
 	}
 	float nearness(vec p) const { // how large the town is when it gets here over open, level ground
 		float m = 1e6f;
@@ -913,7 +919,7 @@ struct builder {
 	// ----- streets -----
 
 	void plan_rings() {
-		static constexpr float radius[] = {48.f, 165.f, 330.f, 560.f, 880.f, 1300.f, 1820.f, town_radius};
+		static constexpr float radius[] = {48.f, 165.f, 330.f, 560.f, 880.f, 1300.f, 1820.f, 2450.f, town_radius};
 		constexpr size_t rings = std::size(radius);
 		bool wheel = kind == form::fortress;
 		size_t rays = wheel ? 8 : kind == form::crossroads ? 10 : size_t(d.pick(3)) + 8;
@@ -962,7 +968,7 @@ struct builder {
 	void plan_grid() {
 		float turn = std::atan2(axis.y, axis.x);
 		float pace = d.in(300.f, 380.f);
-		constexpr size_t mid = 9; // more lines than any town needs
+		constexpr size_t mid = 10; // enough lines to reach the edge of the largest town
 		std::vector<float> line;
 		for(int32_t k = int32_t(mid); k >= 0; --k)
 			line.push_back(-48.f - float(k) * pace);
@@ -1039,8 +1045,10 @@ struct builder {
 	}
 
 	void settle(shape const& c, vec m, float out, float area) {
-		if(to_water(m) < 6.f || out > town_radius * .9f || steep(m) > .32f) // the edge of a grown town is ragged
+		if(to_water(m) < 6.f || out > city_size::widest || steep(m) > .32f) // the edge of a grown town is ragged
 			return;
+		if(std::any_of(c.begin(), c.end(), [](corner const& q) { return std::max(std::abs(q.p.x), std::abs(q.p.y)) > half_size - 20.f; }))
+			return; // off the detailed ground
 		use as = use::houses;
 		float roll = d.unit();
 		if(out > 230.f && roll < .035f)
@@ -1211,17 +1219,50 @@ struct builder {
 				kept.outworks.push_back(facing(w, dir));
 		}
 
+		// fires and ruins: nearest first, so that a small town has them too
+		std::vector<vec> burns;
 		for(auto const& b : blocks) {
 			vec m = middle_of(b.outline);
-			if(kept.fires.size() < 12 && b.as == use::houses && length(m) > 90.f && length(m) < wall_radius * .9f && std::all_of(kept.fires.begin(), kept.fires.end(), [&](place const& o) { return length(vec{o.x, o.y} - m) > 130.f; }))
+			if(b.as == use::houses && length(m) > 90.f && length(m) < wall_radius * .9f)
+				burns.push_back(m);
+		}
+		std::stable_sort(burns.begin(), burns.end(), [](vec a, vec b) { return length(a) < length(b); });
+		for(auto m : burns) {
+			if(kept.fires.size() < 12 && std::all_of(kept.fires.begin(), kept.fires.end(), [&](place const& o) { return length(vec{o.x, o.y} - m) > 130.f; }))
 				kept.fires.push_back({m.x, m.y, 0.f});
 		}
+
+		// guards: by turns at a corner of the market and beside a road where it passes the wall
+		std::vector<place> corners, gates;
+		for(size_t i = 0; i < square.size(); i += square.size() > 5 ? 2 : 1) {
+			vec out = unit(square[i].p);
+			corners.push_back(facing(out * 36.f, out));
+		}
+		for(auto const& r : roads)
+			for(size_t i = 1; i < r.size(); ++i) {
+				vec t = unit(r[i] - r[i - 1]), side = left_of(t);
+				bool found = false;
+				for(float at = 0.f; at < length(r[i] - r[i - 1]) && !found; at += 4.f) {
+					vec q = r[i - 1] + t * at;
+					if(length(q) > wall_radius * .6f && past_wall(q) > -12.f) {
+						found = true;
+						if(past_wall(q) < 30.f && to_water(q) > 14.f)
+							gates.push_back(facing(q + side * 5.5f, t));
+					}
+				}
+				if(found)
+					break;
+			}
+		for(size_t i = 0; i < std::max(corners.size(), gates.size()); ++i)
+			for(auto const* l : {&corners, &gates})
+				if(i < l->size() && kept.posts.size() < 8)
+					kept.posts.push_back((*l)[i]);
 
 		// camps on two dry sides of the town, as far apart as can be
 		float rough = s.land == lie::mountain ? .2f : .13f; // tents need gentle ground
 		auto room_towards = [&](float a) {
 			int32_t n = 0;
-			for(float r = 950.f; r < 3000.f; r += 130.f)
+			for(float r = 950.f; r < 4600.f; r += 130.f)
 				for(float w = -260.f; w <= 260.f; w += 130.f) {
 					vec q = heading(a) * r + left_of(heading(a)) * w;
 					n += inside(q, 90.f) && to_water(q) > 60.f && to_road(q) > 55.f && off_rails(q, 60.f) && steep(q) < rough ? 1 : 0;
@@ -1246,7 +1287,7 @@ struct builder {
 			}
 		}
 		for(int32_t k = 0; k < 2; ++k)
-			for(float r = 950.f; r < 3000.f; r += 130.f)
+			for(float r = 950.f; r < 4600.f; r += 130.f)
 				for(float w = -260.f; w <= 260.f; w += 130.f) {
 					vec dir = heading(side[k]), q = dir * r + left_of(dir) * w;
 					if(inside(q, 90.f) && to_water(q) > 60.f && to_road(q) > 55.f && off_rails(q, 60.f) && steep(q) < rough && std::all_of(kept.works.begin(), kept.works.end(), [&](place const& o) { return length(vec{o.x, o.y} - q) > 130.f; }))
@@ -1344,7 +1385,7 @@ struct builder {
 				float k0 = pos / span, k1 = (pos + width) / span;
 				pos += width;
 				bool alone = d.chance(look.apart * (look.apart > .8f ? 1.f : ramp(60.f, 400.f, out)) + .25f * ramp(900.f, 2200.f, out));
-				float born = b.year + d.in(0.f, 9.f), rebuilt = born + d.in(38.f, 105.f);
+				float born = b.year + d.in(0.f, 9.f), rebuilt = born + d.in(34.f, 93.f);
 				bool again = d.chance(.55f) && rebuilt < float(last_year);
 				std::array<vec, 4> r{a + t * mix(f0, f1, k0), a + t * mix(f0, f1, k1), a + t * mix(b0, b1, k1) + in * deep_by, a + t * mix(b0, b1, k0) + in * deep_by};
 				if(!dry(r, 5.f) || (look.apart > .8f && d.chance(.3f)))
@@ -1436,7 +1477,7 @@ struct builder {
 			frame f{turned({d.in(330.f, 3250.f), 0.f}, d.in(0.f, 2.f * pi)), d.in(0.f, pi)};
 			if(std::abs(f.at.x) > 3300.f || std::abs(f.at.y) > 3300.f || to_water(f.at) < 45.f || to_road(f.at) < 30.f || under_wall(f.at, 30.f) || steep(f.at) > .2f || reserved(f.at) || reserved(f(0.f, 20.f)))
 				continue;
-			float gone = nearness(f.at) < town_radius * 1.1f ? year_at(reach(f.at)) - 3.f : 9999.f;
+			float gone = overgrown_at(reach(f.at)) - 3.f;
 			if(gone < 1755.f || d.chance(1.f - std::max(.25f, soil.tilled)))
 				continue;
 			house(f.plot(-9.f, -3.5f, 9.f, 3.5f), 7.f, 1, float(always), gone);
@@ -1444,6 +1485,14 @@ struct builder {
 			for(int32_t k = 0; k < 4; ++k)
 				tree(f(d.in(-16.f, 16.f), d.in(18.f, 24.f)), float(always), gone);
 		}
+	}
+
+	void clear_posts() { // a house may have been squeezed in right beside a gate
+		std::erase_if(kept.posts, [&](place const& g) {
+			return std::any_of(heaps.begin(), heaps.end(), [&](heap const& h) {
+				return std::any_of(h.v.begin(), h.v.end(), [&](vertex const& q) { return length(h.middle + vec{float(q.at[0]) * .05f, float(q.at[2]) * -.05f} - vec{g.x, g.y}) < 1.5f; });
+			});
+		});
 	}
 
 	// ----- trees and walls -----
@@ -1479,7 +1528,7 @@ struct builder {
 			bool wild = is_wild(p);
 			if(!d.chance(wild ? soil.trees * (1.f - ramp(.42f, .6f, steep(p))) : soil.trees * .06f) || to_road(p) < 13.f)
 				continue;
-			float gone = nearness(p) < town_radius * 1.08f ? year_at(reach(p)) - 2.f : 9999.f;
+			float gone = overgrown_at(reach(p)) - 2.f;
 			if(gone > 1750.f)
 				tree(p, float(always), gone);
 		}
@@ -1491,7 +1540,7 @@ struct builder {
 						for(float w : {-10.5f, 10.5f}) {
 							vec p = r[k - 1] + t * at + side * w;
 							if(past_wall(p) > 130.f && length(p) < 3300.f)
-								tree(p, float(always), nearness(p) < town_radius ? year_at(reach(p)) : 9999.f);
+								tree(p, float(always), overgrown_at(reach(p)));
 						}
 				}
 	}
@@ -1697,12 +1746,12 @@ struct builder {
 } // namespace
 
 float year_of(float people) {
-	float k = std::log(std::clamp(people, smallest, largest) / smallest) / std::log(largest / smallest);
+	float k = std::log(std::clamp(people, city_size::smallest, city_size::largest) / city_size::smallest) / std::log(city_size::largest / city_size::smallest);
 	return 1745.f + k * (float(last_year) - 1745.f);
 }
 
 float reach_of(float people) {
-	return std::min(town_radius * .9f, std::sqrt(std::max(people, 0.f) / people_per_km2 / pi) * 1000.f) * 1.2f; // a little more along the roads
+	return city_size::outskirts(people);
 }
 
 form form_of(site const& s) {
@@ -1747,6 +1796,7 @@ town make(site const& s) {
 	b.grade_rails();
 	b.lay_ground();
 	b.build();
+	b.clear_posts();
 	b.plant();
 	b.fortify();
 	town t;

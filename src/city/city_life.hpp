@@ -20,6 +20,15 @@ struct workshop {
 	}
 };
 
+struct aftermath { // what is left of the last time the province changed hands
+	float conquest = -1.f;  // years since it was won in a war, below 0 if it never was or is long forgotten
+	float grip = 0.f;       // 1 when newly conquered, down to 0 when people have come to terms with it
+	bool foreign = false;   // the owner has no old claim to it
+	bool war_torn = false;  // the game itself says so
+	float handover = -1.f;  // years since anybody took over, in war or peace, below 0 for never
+};
+float damage_of(aftermath const& a); // 0 to 1, how much of the town's scars still shows
+
 struct happenings {
 	std::vector<workshop> works;
 	int32_t rail = 0, port = 0, fort = 0;
@@ -31,6 +40,7 @@ struct happenings {
 	bool rebels = false;                              // held by rebels
 	float anger = 0.f;                                // average militancy, 0 to 10
 	bool blockaded = false;
+	aftermath past;
 	float people = 120000.f;                          // in town
 	float steam = 0.f;                                // share of trading ships under steam
 	float month = 6.f;                                // 0 is the first of January, in a southern town the first of July
@@ -60,6 +70,7 @@ struct layout {
 	std::vector<spot> bastions;   // facing out
 	std::vector<spot> outworks;   // facing out
 	std::vector<spot> fires;
+	std::vector<spot> posts;      // open spots where an occupier puts guards, facing out
 	std::vector<spot> friends, foes;
 	std::vector<std::vector<glm::vec2>> rails; // from the station outwards
 	std::vector<glm::vec2> lane;  // where trading ships sail
@@ -105,11 +116,11 @@ private:
 	std::vector<int32_t> rails, station;
 	track sea_lane;
 	bool made = false;
-	uint32_t camp_colour = 0, foe_camp_colour = 0, flag_colour = 0;
+	uint32_t camp_colour = 0, foe_camp_colour = 0, guard_colour = 0, flag_colour = 0;
 	int32_t engine = -1, wagon[3] = {-1, -1, -1};
 	int32_t sail = -1, bare = -1, steamer = -1, ship_of_line = -1, ironclad = -1;
 	int32_t mill_body = -1, mill_sails = -1, lunette = -1, battery = -1, flag = -1, scaffold = -1, crane = -1;
-	int32_t camp = -1, foe_camp = -1;
+	int32_t camp = -1, foe_camp = -1, guard = -1;
 	float time = 0.f;
 };
 

@@ -4,7 +4,7 @@ name: City shapes
 on:
   workflow_dispatch:
   push:
-    paths: ['src/city/city_g*', 'src/city/city_life.*', 'src/city/city_relief.hpp', 'tools/city_shapes/**', 'tools/city_gen/**', '.github/workflows/city-shapes.yml']
+    paths: ['src/city/city_g*', 'src/city/city_life.*', 'src/city/city_relief.hpp', 'src/city/city_size.hpp', 'tools/city_shapes/**', 'tools/city_gen/**', '.github/workflows/city-shapes.yml']
 
 concurrency:
   group: city-shapes-${{ github.ref }}

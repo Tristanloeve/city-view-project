@@ -62,6 +62,7 @@ int main(int argc, char** argv) {
 		spots("bastions", l.bastions);
 		spots("outworks", l.outworks);
 		spots("fires", l.fires);
+		spots("posts", l.posts);
 		spots("friends", l.friends);
 		spots("foes", l.foes);
 		for(auto const& r : l.rails)

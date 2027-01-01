@@ -4,8 +4,11 @@
 // Build: c++ -std=c++20 -O2 -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp
 // The pictures are written as raw RGBA, first row north.
 #include "city_gen.hpp"
+#include "city_size.hpp"
+#include <cmath>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -151,8 +154,13 @@ report inspect(town const& t) {
 			float x = parts[p].x + float(q[0]) * .05f, y = -parts[p].z - float(q[2]) * .05f, foot = float(q[3]) * .05f;
 			if(q[1] == 0 && foot > t.hills.at(x, y) + .3f)
 				fail("a building floats above the ground");
+			if(std::abs(parts[p].x + float(q[0]) * .05f) > 3400.f || std::abs(parts[p].z + float(q[2]) * .05f) > 3400.f)
+				fail("a building stands off the ground");
 			if(q[1] < 0)
 				fail("a building goes underground");
+			for(auto const& g : t.places.posts)
+				if(std::hypot(parts[p].x + float(q[0]) * .05f - g.x, -parts[p].z - float(q[2]) * .05f - g.y) < 1.2f)
+					fail("a house stands on a guard post");
 			if(q[4] >= q[5])
 				fail("a building is torn down before it is built");
 			if(k % 3 == 0) {
@@ -168,7 +176,32 @@ report inspect(town const& t) {
 		if(p->size <= 0 || p->rgba.size() != size_t(p->size) * size_t(p->size) * 4)
 			fail("a picture has the wrong size");
 	check_ground(t, fail);
+	if(t.places.posts.size() < 3)
+		fail("nowhere to put guards");
+	if(t.places.fires.empty())
+		fail("nowhere for a fire");
 	return r;
+}
+
+// Square kilometres the town covers with this many people, from the picture the ground is drawn with
+float covers(town const& t, float people) {
+	size_t n = 0;
+	float year = year_of(people), side = 6.8f / float(t.mask.size);
+	for(size_t i = 0; i < t.mask.rgba.size(); i += 4)
+		n += t.mask.rgba[i] < 250 && 1740.f + float(t.mask.rgba[i]) <= year;
+	return float(n) * side * side;
+}
+
+// The size that is asked for and the size that comes out have to be each other's opposites
+bool sizes_agree() {
+	float last = 0.f;
+	for(float people : {500.f, 5000.f, 60000.f, 99000.f, 101000.f, 250000.f, 1000000.f, 1900000.f}) {
+		float r = city_size::reach_at(people);
+		if(r <= last || std::abs(city_size::people_at(r) / people - 1.f) > .01f)
+			return false;
+		last = r;
+	}
+	return std::abs(city_size::reach_at(9e6f) - city_size::widest) < 1.f;
 }
 
 site any_site(uint32_t seed) {
@@ -194,6 +227,13 @@ int main(int argc, char** argv) {
 		size_t bad = 0, biggest = 0, fewest = size_t(-1);
 		double slowest = 0., total = 0.;
 		size_t shapes[forms] = {};
+		static constexpr float sizes[] = {20000.f, 200000.f, 1000000.f, 2000000.f};
+		double cover[4] = {0., 0., 0., 0.};
+		size_t campless = 0;
+		if(!sizes_agree()) {
+			std::puts("city_size.hpp disagrees with itself");
+			++bad;
+		}
 		for(uint32_t i = first; i < first + n; ++i) {
 			auto a = std::chrono::steady_clock::now();
 			town t = make(any_site(i));
@@ -204,6 +244,14 @@ int main(int argc, char** argv) {
 				r.wrong = "the town hardly grows";
 			if(r.wrong.empty() && r.standing_small < 200)
 				r.wrong = "a small town is empty";
+			float area[4];
+			for(size_t k = 0; k < 4; ++k)
+				cover[k] += area[k] = covers(t, sizes[k]);
+			if(r.wrong.empty() && area[2] < area[1] * 1.4f)
+				r.wrong = "a million people hardly take more room than 200,000";
+			float out = reach_of(4000000.f) + 130.f; // room for a camp beside the largest town
+			for(auto const* l : {&t.places.friends, &t.places.foes})
+				campless += std::none_of(l->begin(), l->end(), [&](place const& p) { return std::hypot(p.x, p.y) > out; });
 			if(r.wrong.empty() && i % 10 == 0) { // the same place must give the same town
 				town u = make(any_site(i));
 				if(u.file != t.file || u.land.rgba != t.land.rgba || u.built.rgba != t.built.rgba || u.mask.rgba != t.mask.rgba || u.far_land.rgba != t.far_land.rgba || u.hills.fine != t.hills.fine || u.hills.wide != t.hills.wide)
@@ -221,6 +269,9 @@ int main(int argc, char** argv) {
 		std::printf("%u towns, %zu bad, average %.0f ms, slowest %.0f ms, biggest file %.1f MB, fewest triangles at 150,000 people %zu\n", n, bad, total / n, slowest, double(biggest) / 1e6, fewest);
 		for(size_t k = 0; k < forms; ++k)
 			std::printf("%s %zu%s", form_names[k], shapes[k], k + 1 < forms ? ", " : "\n");
+		for(size_t k = 0; k < 4; ++k)
+			std::printf("%.0f people: %.1f km2 on average\n", sizes[k], cover[k] / n);
+		std::printf("camps without room beside the largest town: %zu of %u\n", campless, 2 * n);
 		return bad ? 1 : 0;
 	}
 	if(argc >= 9 && std::strcmp(argv[1], "write") == 0) {
