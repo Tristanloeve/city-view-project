@@ -551,6 +551,8 @@ game_scene::scene_properties scene() {
 				v.town.hour = int32_t(k) - int32_t(sys::virtual_key::NUM_1);
 			else if(k == sys::virtual_key::N)
 				v.show_names = !v.show_names;
+			else if(k == sys::virtual_key::B)
+				v.town.fine = !v.town.fine;
 			else
 				keys(k, true);
 		},

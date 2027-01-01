@@ -10,6 +10,7 @@
 #include "glm/glm.hpp"
 #include "glm/gtc/matrix_transform.hpp"
 #include "glm/gtc/type_ptr.hpp"
+#include "city_light.hpp"
 
 namespace city_view {
 
@@ -25,6 +26,7 @@ struct look { // what the town should look like right now
 	float time = 0.f;     // seconds, for water and clouds
 	int32_t hour = 0;     // 0 morning, 1 noon, 2 dusk, 3 night
 	float snow = 0.f;     // 0 none, 1 midwinter
+	bool fine = true;     // soft shade, glow and haze; without them it is quicker to draw
 	float zones[4] = {0.f, 0.f, 0.f, 0.f}; // filled-in land: rail yards, north harbour, shipyards, industrial quay
 };
 
@@ -75,6 +77,9 @@ public:
 	std::string const& error() const {
 		return message;
 	}
+	std::string const& trouble() const { // why the fine picture can't be drawn, if it can't
+		return dark.error();
+	}
 	bool load(char const* data, size_t size, picture land, picture town, picture mask, picture far_land, picture zone);
 	int32_t set_model(int32_t id, pile const& p); // id -1 makes a new one
 	void draw(int32_t width, int32_t height, camera const& c, look const& l, GLuint target);
@@ -96,8 +101,22 @@ private:
 		GLuint vao = 0, vbo = 0, ibo = 0;
 		GLsizei count = 0;
 	};
+	struct box { // the room something takes up, as it is drawn: y up and z south
+		glm::vec3 low = glm::vec3(1e9f), high = glm::vec3(-1e9f);
+		void add(glm::vec3 p);
+		bool in_view(glm::mat4 const& vp) const;
+	};
+	struct grove { // trees standing together
+		box room;
+		GLuint first = 0;
+		GLsizei count = 0;
+	};
 	std::string message;
 	std::vector<part> parts;
+	std::vector<box> rooms; // one for each part
+	std::vector<grove> groves;
+	darkroom dark;
+	bool straight = true; // draws straight to the screen, without the darkroom
 	GLuint vao = 0, vbo = 0, ibo = 0;
 	GLuint tree_vao = 0, tree_vbo = 0, tree_inst = 0;
 	GLsizei tree_verts = 0, tree_count = 0;
