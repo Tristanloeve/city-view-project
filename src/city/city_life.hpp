@@ -44,6 +44,7 @@ struct happenings {
 	float people = 120000.f;                          // in town
 	float steam = 0.f;                                // share of trading ships under steam
 	float month = 6.f;                                // 0 is the first of January, in a southern town the first of July
+	bool gas_light = false, light_bulbs = false, electric_light = false; // what the country knows how to make
 	float cold = 1.f;                                 // 0 where it never snows, 1 where it always does in winter
 	uint32_t colour = 0xc8102e, foe_colour = 0x4b5a78;
 };
@@ -83,6 +84,8 @@ struct layout {
 
 // A real city's places file, described in docs/city_view.md. If it can't be read, "wrong" says why.
 bool read_places(std::string_view text, layout& l, std::string& wrong);
+// A real city's street lamps: east and north of the middle, one lamp a line.
+bool read_lamps(std::string_view text, std::vector<glm::vec2>& lamps, std::string& wrong);
 float year_of(std::vector<glm::vec2> const& growth, float people); // growth must not be empty
 
 class life {
