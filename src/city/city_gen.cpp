@@ -878,7 +878,7 @@ struct builder {
 					if(length(q) > wall_radius * .6f && past_wall(q) > -12.f) {
 						found = true;
 						if(past_wall(q) < 30.f && to_water(q) > 14.f)
-							gates.push_back(facing(q + side * 6.f, t));
+							gates.push_back(facing(q + side * 5.5f, t));
 					}
 				}
 				if(found)

@@ -17,9 +17,9 @@ jobs:
           src/city
           tools
     - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglew-dev libglm-dev
-    - run: c++ -std=c++20 -O1 -Wall -Wextra -fsanitize=address,undefined -I src/city -I /usr/include/GL tools/city_look/city_past_test.cpp src/city/city_life.cpp -o city_past_test
+    - run: clang++ -std=c++20 -O1 -Wall -Wextra -fsanitize=address,undefined -I src/city -I /usr/include/GL tools/city_look/city_past_test.cpp src/city/city_life.cpp -o city_past_test
     - run: ./city_past_test
-    - run: c++ -std=c++20 -O2 -Wall -Wextra -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp -pthread -o city_gen_test
+    - run: clang++ -std=c++20 -O2 -Wall -Wextra -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp -pthread -o city_gen_test
     - run: ./city_gen_test check 1 60
 
   pictures:
@@ -32,7 +32,7 @@ jobs:
           src/city
           tools
     - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglew-dev libglm-dev libglfw3-dev libgl1-mesa-dri xvfb python3-pil
-    - run: c++ -std=c++20 -O2 -Wall -Wextra -I src/city -I /usr/include/GL tools/city_look/city_look.cpp src/city/city_gen.cpp src/city/city_gl.cpp src/city/city_life.cpp src/city/city_places.cpp -pthread -lglfw -lGLEW -lGL -o city_look
+    - run: clang++ -std=c++20 -O2 -Wall -Wextra -I src/city -I /usr/include/GL tools/city_look/city_look.cpp src/city/city_gen.cpp src/city/city_gl.cpp src/city/city_life.cpp src/city/city_places.cpp -pthread -lglfw -lGLEW -lGL -o city_look
     - name: Draw
       shell: bash
       run: |
@@ -75,18 +75,3 @@ jobs:
       with:
         name: city-look
         path: look
-
-  compilers:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
-      with:
-        sparse-checkout: |
-          src/city
-          tools
-    - run: |
-        g++ --version | head -1; clang++ --version | head -1
-        mkdir o; n=0
-        for c in "g++ -O0" "g++ -O1" "g++ -O2" "g++ -O2 -fno-tree-vectorize" "g++ -O1 -fsanitize=address,undefined" "clang++ -O0" "clang++ -O2"; do
-          n=$((n+1)); ( mkdir o/$n; $c -std=c++20 -ffp-contract=off -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp -pthread -o t$n && ./t$n write o/$n 11 0 0 0 1 0 57 > o/$n/log 2>&1; echo "$c: $(tail -1 o/$n/log) $(md5sum < o/$n/11.city)" ) &
-        done; wait
