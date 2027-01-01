@@ -1,0 +1,31 @@
+name: City sound
+
+# Checks when a town makes which sound, and mixes a few towns to files one can listen to, without the game.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['assets/city/sound/**', 'src/city/city_sound.*', 'src/city/city_life.hpp', 'tools/city_sound/**', '.github/workflows/city-sound.yml']
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        sparse-checkout: |
+          assets/city/sound
+          dependencies/miniaudio
+          src/city
+          tools/city_sound
+    - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglew-dev libglm-dev
+    - name: Build
+      shell: bash
+      run: |
+        build() { clang++ -std=c++20 -Wall -Wextra -DCITY_SOUND_ALONE -I src/city -I /usr/include/GL -isystem dependencies/miniaudio tools/city_sound/city_sound_test.cpp src/city/city_sound.cpp -pthread -ldl -lm "$@"; }
+        build -O1 -fsanitize=address,undefined -o checked & build -O2 -o fast & wait
+    - run: ./checked check assets/city/sound
+    - run: mkdir -p heard && ./fast write assets/city/sound heard
+    - uses: actions/upload-artifact@v4
+      with:
+        name: city-sound
+        path: heard

@@ -2,6 +2,7 @@
 #include "city_life.hpp"
 #include "city_gen.hpp"
 #include "city_peoples.hpp"
+#include "city_sound_scene.hpp"
 #include "system_state.hpp"
 #include "text.hpp"
 #include "demographics.hpp"
@@ -44,6 +45,7 @@ struct view_state {
 	camera now, aim;
 	look town;
 	life doings;
+	sounds heard;
 	happenings now_here;
 	std::vector<label> names;
 	uint16_t name_font = 0;
@@ -471,6 +473,7 @@ void render(sys::state& state) {
 	v.town.walls += (walls - v.town.walls) * g;
 
 	v.doings.update(v.gl, v.town, v.now_here, dt);
+	hear(state, v.heard, v.now_here, v.town, v.doings.where(), v.now, dt);
 
 	GLint target = 0;
 	glGetIntegerv(GL_FRAMEBUFFER_BINDING, &target);
@@ -518,6 +521,7 @@ void open(sys::state& state, dcon::province_id p) {
 	v.town.year = town_year(v.now_here.people);
 	v.town.walls = v.now_here.fort > 0 ? 1.f : 0.f;
 	v.doings.settle(v.town, v.now_here);
+	v.heard.arrive(site_of(state, p).belief);
 	v.town.hour = 0;
 	for(auto& h : v.held)
 		h = false;
@@ -529,6 +533,7 @@ void open(sys::state& state, dcon::province_id p) {
 }
 
 void close(sys::state& state) {
+	v.heard.leave();
 	state.ui_state.under_mouse = nullptr;
 	game_scene::switch_scene(state, game_scene::scene_id::in_game_basic);
 	map_mode::update_map_mode(state);
