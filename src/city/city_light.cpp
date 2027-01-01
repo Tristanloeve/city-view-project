@@ -5,12 +5,13 @@
 namespace city_view {
 
 char const* const film_fn = R"(
+vec3 curve(vec3 x) { return clamp(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14), 0., 1.); }
 vec3 film(vec3 c, float dark) {
-	float l = dot(c, vec3(.2126, .7152, .0722)), expo = mix(1.1, 1.6, smoothstep(.55, 1., dark));
-	c = mix(vec3(l), c, mix(1.14, .98, dark)) * expo * mix(vec3(.94, .98, 1.08), vec3(1.02, 1., .97), smoothstep(.02, .5, l));
-	c = max(c, vec3(0.)); c = clamp(c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14), 0., 1.);
+	float l = dot(c, vec3(.2126, .7152, .0722)), expo = mix(.86, 1.25, smoothstep(.55, 1., dark));
+	c = mix(vec3(l), c, mix(1.06, .98, dark)) * expo; c = max(c * mix(vec3(.96, .99, 1.05), vec3(1.01, 1., .99), smoothstep(.02, .5, l * expo)), vec3(0.));
+	float most = max(c.r, max(c.g, c.b)) + 1e-6; c = mix(curve(c), c / most * curve(vec3(most)), .8); // mostly by its brightest colour, or red tiles turn orange
 	c = mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c));
-	return mix(c, c * c * (3. - 2. * c), .2);
+	return mix(c, c * c * (3. - 2. * c), .15);
 }
 )";
 
@@ -49,7 +50,7 @@ void main() {
 )";
 char const* const bright_fs = R"(
 in vec2 uv; out vec4 o; uniform sampler2D from;
-void main() { vec3 c = min(texture(from, uv).rgb, vec3(6.)); o = vec4(c * smoothstep(.8, 1.6, max(c.r, max(c.g, c.b))), 1.); }
+void main() { vec3 c = min(texture(from, uv).rgb, vec3(6.)); o = vec4(c * smoothstep(1.1, 2.2, max(c.r, max(c.g, c.b))), 1.); }
 )";
 char const* const last_fs = R"(
 in vec2 uv; out vec4 o;
@@ -60,7 +61,8 @@ void main() {
 	float towards = pow(max(dot(d, sun_dir), 0.), 6.), haze = z < .99995 ? 1. - exp(-far * .00005 * (.35 + .65 * exp(-max(w.y, 0.) / 60.))) : 0.;
 	c = mix(c, mix(mix(sky_low, sky_top, .3), sky_low * .8 + sun * .55, towards), haze * .7);
 	c += (texture(glow, uv).rgb * .55 + texture(wide, uv).rgb * .6) * .5 + sun * towards * .05 * (1. - night);
-	c = film(c, night); vec2 e = uv - .5; o = vec4(c * (1. - .4 * dot(e, e)), 1.);
+	c = film(c, night); vec2 e = uv - .5; c *= 1. - .3 * dot(e, e); // and a grain too fine to see, or the sky gets stripes
+	o = vec4(c + (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255., 1.);
 }
 )";
 

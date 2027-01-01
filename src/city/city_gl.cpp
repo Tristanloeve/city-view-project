@@ -72,20 +72,20 @@ float bx(vec2 f, vec2 a, vec2 b, vec2 s) { vec2 q = clamp((f - a) / s + .5, 0., 
 uniform float built;
 // What roofs are laid with, told from their colour: tiles are red, slate is grey, copper is green and the rest is thatch or shingles
 vec3 roofed(vec3 c, vec3 q, vec3 at) {
-	float worn = ns(at.xz * .35);
-	if(q.y < .35) return c;
-	if(q.y > .97) return c * (.86 + .26 * ns(at.xz * .7));
-	float along = dot(at.xz, normalize(vec2(q.z, -q.x) + 1e-5)), down = at.y / sqrt(1. - q.y * q.y);
+	float worn = ns(at.xz * .35); vec2 aside = normalize(vec2(q.z, -q.x) + 1e-5); vec3 flat_top = c * (.9 + .18 * ns(at.xz * .7)), bare = c;
+	float along = dot(at.xz, aside), down = at.y / sqrt(max(1. - q.y * q.y, .01));
+	float round_ = smoothstep(.05, .3, length(fwidth(aside)) * length(at.xz) / max(length(fwidth(at)), 1e-5)); // domes and spires, where single tiles would fan out
 	float tile = smoothstep(1.7, 2.2, c.r / max(c.g, .001)), copper = step(c.r * 1.15, c.g), slate = (1. - tile) * (1. - copper) * step(c.r, c.b * 1.5), thatch = (1. - tile) * (1. - copper) * (1. - slate);
 	vec2 size = tile > .5 ? vec2(.3, .42) : vec2(.4, .3), g = vec2(along, down) / size; float row = floor(g.y); g.x += .5 * mod(row, 2.); vec2 s = fwidth(vec2(along, down) / size);
-	float near = 1. - smoothstep(.25, .7, max(s.x * .5, s.y)), one = hs(vec2(floor(g.x), row));
+	float near = 1. - smoothstep(.25, .7, max(s.x * .5, s.y)), one = mix(hs(vec2(floor(g.x), row)), .5, round_);
 	float laid = (.74 + .34 * smoothstep(0., .55, fract(g.y))) * mix(.96 + .08 * one, .88 + .24 * one, tile);
 	c *= mix(1., mix(1., laid, mix(.7, 1., tile)), near * (tile + slate));
 	float seam = abs(fract(along / .8) - .5), sharp = fwidth(along / .8);
-	c *= 1. - .3 * copper * smoothstep(.42 - sharp, .46, seam) * (1. - smoothstep(.2, .6, sharp));
-	c *= 1. - thatch * .22 * ns(vec2(along * 7., down * .8)) * (1. - smoothstep(.1, .5, fwidth(along * 7.)));
-	c *= .88 + .24 * ns(vec2(along * .3, down * .35));
-	return mix(c, vec3(.15, .15, .075), .16 * smoothstep(.55, .9, worn));
+	c *= 1. - .3 * copper * smoothstep(.42 - sharp, .46, seam) * (1. - round_) * (1. - smoothstep(.2, .6, sharp));
+	c *= 1. - thatch * (1. - round_) * .22 * ns(vec2(along * 7., down * .8)) * (1. - smoothstep(.1, .5, fwidth(along * 7.)));
+	c *= .92 + .16 * ns(at.xz * .3 + at.y * .2);
+	c = mix(c, vec3(.15, .15, .075), .14 * smoothstep(.55, .9, worn));
+	return q.y < .35 ? bare : q.y > .97 ? flat_top : c;
 }
 // Plaster that has seen some winters, with a cornice under the eaves and a dark foot against the street
 vec3 walled(vec3 c, float along, float up, vec4 what) {

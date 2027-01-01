@@ -7,9 +7,11 @@
 #include "city_gen.hpp"
 #include "city_life.hpp"
 #include <GLFW/glfw3.h>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <functional>
 #include <iterator>
 
 using namespace city_view;
@@ -76,8 +78,8 @@ int main(int argc, char** argv) {
 	look town;
 	happenings now;
 	layout places;
+	std::function<bool()> load;
 	uint8_t const nothing[4] = {0, 0, 0, 0};
-	bool loaded = false;
 	now.people = float(std::atof(argv[argc - 2]));
 	if(real) {
 		std::string base = std::string(argv[3]) + "/" + argv[4], wrong;
@@ -86,8 +88,8 @@ int main(int argc, char** argv) {
 			std::puts(wrong.c_str());
 			return 1;
 		}
-		std::vector<char> raw[5];
-		picture p[5];
+		std::array<std::vector<char>, 5> raw;
+		std::array<picture, 5> p;
 		char const* kinds[] = {"_land", "_town", "_mask", "_far", "_zones"};
 		for(int32_t i = 0; i < 5; ++i) {
 			raw[i] = bytes(base + kinds[i] + ".rgba");
@@ -97,7 +99,7 @@ int main(int argc, char** argv) {
 				return 1;
 		}
 		auto file = bytes(base + ".city");
-		loaded = gl.load(file.data(), file.size(), p[0], p[1], p[2], p[3], p[4]);
+		load = [&gl, file, raw, p] { return gl.load(file.data(), file.size(), p[0], p[1], p[2], p[3], p[4]); };
 		town.year = year_of(places.growth, now.people);
 	} else {
 		city_gen::site s;
@@ -106,8 +108,10 @@ int main(int argc, char** argv) {
 		s.coast = std::atoi(argv[5]) != 0;
 		s.sea = 1.f;
 		auto t = city_gen::make(s);
-		auto pic = [](city_gen::picture const& i) { return picture{i.rgba.data(), i.size, i.size}; };
-		loaded = gl.load(t.file.data(), t.file.size(), pic(t.land), pic(t.built), pic(t.mask), pic(t.far_land), picture{nothing, 1, 1});
+		load = [&gl, &nothing, t] {
+			auto pic = [](city_gen::picture const& i) { return picture{i.rgba.data(), i.size, i.size}; };
+			return gl.load(t.file.data(), t.file.size(), pic(t.land), pic(t.built), pic(t.mask), pic(t.far_land), picture{nothing, 1, 1});
+		};
 		places.fires = spots(t.places.fires);
 		places.bastions = spots(t.places.bastions);
 		places.ramparts = t.places.ramparts;
@@ -115,25 +119,33 @@ int main(int argc, char** argv) {
 		places.mills = false;
 		town.year = city_gen::year_of(now.people);
 	}
-	if(!loaded) {
-		std::puts(gl.error().c_str());
-		return 1;
-	}
 	now.fort = 1;
-	doings.move_to(places);
-	doings.settle(town, now);
-	town.time = 20.f;
-	doings.update(gl, town, now, .01f);
-	gl.smoke.push_back(puff{places.fires.empty() ? 0.f : places.fires[0].x, places.fires.empty() ? 0.f : places.fires[0].y, 6.f, 14.f, 2.f, .3f, 1.f}); // one fire, for the glow
+	auto begin = [&] { // the sky of another hour comes slowly, except in a town just loaded
+		if(!load()) {
+			std::puts(gl.error().c_str());
+			return false;
+		}
+		doings = life{};
+		doings.move_to(places);
+		doings.settle(town, now);
+		town.time = 20.f;
+		doings.update(gl, town, now, .01f);
+		gl.smoke.push_back(puff{places.fires.empty() ? 0.f : places.fires[0].x, places.fires.empty() ? 0.f : places.fires[0].y, 6.f, 14.f, 2.f, .3f, 1.f}); // one fire, for the glow
+		return true;
+	};
 
 	GLuint query = 0;
 	glGenQueries(1, &query);
 	std::ifstream list(argv[argc - 1]);
 	std::string name;
 	camera c;
-	float fine = 1.f;
-	int32_t shots = 0, bad = 0;
-	while(list >> name >> c.x >> c.y >> c.distance >> c.heading >> c.pitch >> town.hour >> town.snow >> fine) {
+	float fine = 1.f, snow = 0.f;
+	int32_t shots = 0, bad = 0, hour = -1;
+	while(list >> name >> c.x >> c.y >> c.distance >> c.heading >> c.pitch >> town.hour >> snow >> fine) {
+		if(hour != town.hour && !begin())
+			return 1;
+		hour = town.hour;
+		town.snow = snow;
 		int32_t const w = ++shots % 2 ? 1600 : 1440, h = w * 9 / 16; // another size each time, as when the window changes
 		canvas target(w, h);
 #ifndef BEFORE
