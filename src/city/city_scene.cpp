@@ -151,6 +151,7 @@ layout layout_of(city_gen::plan const& p) {
 	l.bastions = spots(p.bastions);
 	l.outworks = spots(p.outworks);
 	l.fires = spots(p.fires);
+	l.posts = spots(p.posts);
 	l.friends = spots(p.friends);
 	l.foes = spots(p.foes);
 	for(auto const& r : p.rails)
@@ -328,6 +329,22 @@ uint32_t colour_of(sys::state& state, dcon::nation_id n) {
 	return uint32_t(sys::int_red_from_int(c)) << 16 | uint32_t(sys::int_green_from_int(c)) << 8 | uint32_t(sys::int_blue_from_int(c));
 }
 
+// The game doesn't keep a province's history, only what follows from the last time it changed hands
+aftermath past_of(sys::state& state, dcon::province_id p) {
+	aftermath a;
+	float all = state.defines.years_of_nationalism, left = state.world.province_get_nationalism(p); // counts down from a peace treaty
+	if(all > 0.f && left > 0.f) {
+		a.conquest = std::max(0.f, all - left);
+		a.grip = std::min(1.f, left / all);
+		a.foreign = !state.world.province_get_is_owner_core(p);
+	}
+	if(auto d = state.world.province_get_last_control_change(p); d)
+		a.handover = std::max(0.f, float(state.current_date.to_raw_value() - d.to_raw_value()) / 365.f);
+	for(auto const& m : state.world.province_get_current_modifiers(p)) // in Divergences of Darkness and HPM
+		a.war_torn |= state.to_string_view(state.world.modifier_get_name(m.mod_id)) == "war_torn";
+	return a;
+}
+
 // Everything the view needs to know, read at the moment the rest of the interface reads it too
 happenings look_around(sys::state& state, dcon::province_id p) {
 	happenings h;
@@ -402,6 +419,8 @@ happenings look_around(sys::state& state, dcon::province_id p) {
 		h.foe_colour = colour_of(state, holder);
 	auto flying = h.taken ? holder : owner;
 	h.colour = h.rebels ? 0x8b1e1e : flying ? colour_of(state, flying) : 0x777777;
+
+	h.past = past_of(state, p);
 
 	float total = state.world.province_get_demographics(p, demographics::total);
 	h.anger = total > 0.f ? state.world.province_get_demographics(p, demographics::militancy) / total : 0.f;
