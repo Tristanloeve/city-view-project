@@ -6,6 +6,8 @@
 #include "city_gen.hpp"
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -83,6 +85,9 @@ report inspect(town const& t) {
 				fail("a building sticks out of its square");
 			if(q[1] < 0)
 				fail("a building goes underground");
+			for(auto const& g : t.places.posts)
+				if(std::hypot(parts[p].x + float(q[0]) * .05f - g.x, -parts[p].z - float(q[2]) * .05f - g.y) < 1.2f)
+					fail("a house stands on a guard post");
 			if(q[4] >= q[5])
 				fail("a building is torn down before it is built");
 			if(k % 3 == 0) {
@@ -97,7 +102,64 @@ report inspect(town const& t) {
 	for(auto const* p : {&t.land, &t.built, &t.mask, &t.far_land})
 		if(p->size <= 0 || p->rgba.size() != size_t(p->size) * size_t(p->size) * 4)
 			fail("a picture has the wrong size");
+	if(t.places.posts.size() < 3)
+		fail("nowhere to put guards");
+	if(t.places.fires.empty())
+		fail("nowhere for a fire");
 	return r;
+}
+
+// Room for a palace: on dry ground with nothing in the way, and the rest of the town as it was without one
+std::string palace_trouble(site s, town const& with) {
+	s.ruled_from = false;
+	town without = make(s);
+	if(!without.places.palace.empty())
+		return "a palace nobody asked for";
+	if(with.places.palace.size() != 1)
+		return "no room for a palace";
+	auto const& q = with.places.palace[0];
+	float c = std::cos(q.turn), n = std::sin(q.turn);
+	auto away = [&](float x, float y, float room) { // metres outside the palace's ground
+		float u = (x - q.x) * c + (y - q.y) * n, v = (y - q.y) * c - (x - q.x) * n;
+		return u > palace_square + room || u < -palace_back - room || std::abs(v) > palace_side + room;
+	};
+	struct corner_of { float x, y, z; int from, to; auto operator<=>(corner_of const&) const = default; };
+	auto corners = [](town const& t) {
+		std::vector<corner_of> l;
+		uint32_t n_parts = 0, bytes = 0;
+		std::memcpy(&n_parts, t.file.data() + 8, 4);
+		std::memcpy(&bytes, t.file.data() + 16 + n_parts * 20, 4);
+		size_t at = 16 + size_t(n_parts) * 20 + 28;
+		for(uint32_t p = 0; p < n_parts; ++p) {
+			float mid[2];
+			uint32_t base = 0, next = bytes / 28;
+			std::memcpy(mid, t.file.data() + 16 + p * 20, 8);
+			std::memcpy(&base, t.file.data() + 16 + p * 20 + 16, 4);
+			if(p + 1 < n_parts)
+				std::memcpy(&next, t.file.data() + 16 + (p + 1) * 20 + 16, 4);
+			for(uint32_t i = base; i < next; ++i) {
+				int16_t v[8];
+				std::memcpy(v, t.file.data() + at + size_t(i) * 28, 16);
+				l.push_back({mid[0] + float(v[0]) * .05f, -(mid[1] + float(v[2]) * .05f), float(v[1]) * .05f, v[4], v[5]});
+			}
+		}
+		return l;
+	};
+	auto now = corners(with), before = corners(without);
+	for(auto const& k : now)
+		if(!away(k.x, k.y, -2.f))
+			return "a house stands on the palace's ground";
+	for(auto const* l : {&with.places.works, &with.places.yards, &with.places.bastions, &with.places.posts, &with.places.fires, &with.places.outworks})
+		for(auto const& o : *l)
+			if(!away(o.x, o.y, 2.f))
+				return "something the game puts up stands on the palace's ground";
+	for(auto* l : {&now, &before}) { // a block is no more than 250 m across
+		std::erase_if(*l, [&](corner_of const& k) { return !away(k.x, k.y, 250.f); });
+		std::sort(l->begin(), l->end());
+	}
+	if(now != before)
+		return "the palace changed the town far away from it";
+	return "";
 }
 
 site any_site(uint32_t seed) {
@@ -110,6 +172,7 @@ site any_site(uint32_t seed) {
 	s.sea = float(seed % 63) * .1f;
 	s.river = seed % 3 != 0;
 	s.wide_river = seed % 3 == 1;
+	s.ruled_from = seed % 2 == 1 || seed % 5 == 0;
 	return s;
 }
 
@@ -134,6 +197,8 @@ int main(int argc, char** argv) {
 				if(u.file != t.file || u.land.rgba != t.land.rgba || u.built.rgba != t.built.rgba || u.mask.rgba != t.mask.rgba || u.far_land.rgba != t.far_land.rgba)
 					r.wrong = "not the same town twice";
 			}
+			if(r.wrong.empty() && any_site(i).ruled_from)
+				r.wrong = palace_trouble(any_site(i), t);
 			if(!r.wrong.empty()) {
 				++bad;
 				std::printf("seed %u: %s (small %zu, big %zu)\n", i, r.wrong.c_str(), r.standing_small, r.standing_big);
@@ -143,6 +208,12 @@ int main(int argc, char** argv) {
 			biggest = std::max(biggest, t.file.size());
 			fewest = std::min(fewest, r.standing_big);
 		}
+		float farthest = 0.f;
+		for(uint32_t i = first; i < first + n; ++i)
+			if(any_site(i).ruled_from)
+				if(auto p = make(any_site(i)).places.palace; !p.empty())
+					farthest = std::max(farthest, std::hypot(p[0].x, p[0].y));
+		std::printf("the palace farthest from its market: %.0f m\n", double(farthest));
 		std::printf("%u towns, %zu bad, average %.0f ms, slowest %.0f ms, biggest file %.1f MB, fewest triangles at 150,000 people %zu\n", n, bad, total / n, slowest, double(biggest) / 1e6, fewest);
 		return bad ? 1 : 0;
 	}

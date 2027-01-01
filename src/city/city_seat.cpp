@@ -177,7 +177,32 @@ struct dress { // the materials a government prefers
 	uint32_t wall, trim, foot, roof;
 	bool flat; // a parapet in place of a roof
 };
-dress dress_of(power const& w) {
+bool own_way(power const& w) { // fascists and communists built much the same all over the world
+	return w.by != rule::fascist && w.by != rule::communist;
+}
+bool european(manner m) {
+	return m == manner::northern || m == manner::southern || m == manner::new_world;
+}
+dress dress_of(power const& w, manner m) {
+	bool royal = w.by == rule::crown, free = w.by == rule::republic;
+	if(own_way(w))
+		switch(m) {
+		case manner::southern:
+			return royal ? dress{0xd99a63, 0xf5e9cd, 0xb39a76, 0xb9684c, false} : free ? dress{0xf0e4cc, 0xfcf7ea, 0xbba98a, 0xb9684c, false} : dress{0xd3b184, 0xe2cba3, 0x9f8a68, 0xa65a43, false};
+		case manner::arab:
+			return royal ? dress{0xe6c98f, 0xfaf0d6, 0xb0935f, 0x2f8f96, true} : free ? dress{0xeee4cf, 0xfdf9ee, 0xbfae8c, 0x6f9a8c, true} : dress{0xcfb384, 0xdcc59b, 0xa58a60, 0xb79c6e, true};
+		case manner::east_asian:
+			return royal ? dress{0xb23a2a, 0xe8d5a8, 0xc4bba6, 0xd29a2a, false} : free ? dress{0xe9e0cd, 0x8a3b2c, 0xb9b09c, 0x4f5f66, false} : dress{0xc2b59c, 0x6d5140, 0xa39a88, 0x5f625f, false};
+		case manner::indian:
+			return royal ? dress{0xb85f45, 0xf3e8d4, 0x8c4836, 0xf3ecdf, true} : free ? dress{0xe8d5b0, 0xfaf1dd, 0xb58f68, 0xd8c6a0, true} : dress{0xcda57a, 0xdcbd94, 0xa07a56, 0xb9946a, true};
+		case manner::african:
+			return royal ? dress{0xb06f3f, 0xe3c28a, 0x85502c, 0x8f5a33, true} : free ? dress{0xd6b27c, 0xf0dcb0, 0xa37a4a, 0xb08a58, true} : dress{0xa87d50, 0xba9160, 0x82603c, 0x8b6a44, true};
+		case manner::new_world:
+			if(free)
+				return {0xf3f0e6, 0xffffff, 0xc6c0b0, 0xd9d6cc, false};
+			break;
+		default: break;
+		}
 	switch(w.by) {
 	case rule::crown: return {0xe0b868, 0xf3e6c2, 0xa89878, copper, false};
 	case rule::republic: return {0xece7da, 0xfaf7ef, 0xb5afa2, 0x5c7f86, false};
@@ -187,7 +212,235 @@ dress dress_of(power const& w) {
 	}
 }
 
+// An onion or a half ball, by how far it bulges
+void dome(pile& p, float x, float y, float z, float r, float high, uint32_t colour, float bulge = 0.f, uint32_t tip = gold) {
+	float last = r, up = 0.f;
+	for(int32_t i = 1; i <= 8; ++i) {
+		float t = float(i) / 8.f, now = r * (std::cos(t * pi * .5f) + bulge * std::sin(t * pi) * (1.f - t) * 1.6f), here = high * (bulge > 0.f ? t : std::sin(t * pi * .5f));
+		p.loft(around(x, y, std::max(last, .05f), 16), z + up, around(x, y, std::max(now, .05f), 16), z + here, colour);
+		last = now;
+		up = here;
+	}
+	p.loft(around(x, y, r * .06f + .1f, 6), z + high * .96f, around(x, y, .04f, 6), z + high * .96f + r * .7f, tip);
+	p.loft(around(x, y, .05f, 6), z + high + r * .1f, around(x, y, r * .11f + .1f, 6), z + high + r * .22f, tip);
+	p.loft(around(x, y, r * .11f + .1f, 6), z + high + r * .22f, around(x, y, .05f, 6), z + high + r * .36f, tip);
+}
+// A dark opening with a pointed top in a wall that faces along x, in a pale frame
+void arch(pile& p, float x, float y, float z, float wide, float high, uint32_t frame) {
+	auto leaf = [&](float lift, float half, float top, uint32_t c) {
+		float shoulder = z + (top - z) * .62f;
+		p.quad({x + lift, y - half, z}, {x + lift, y + half, z}, {x + lift, y + half, shoulder}, {x + lift, y - half, shoulder}, c);
+		p.quad({x + lift, y - half, shoulder}, {x + lift, y + half, shoulder}, {x + lift, y + half * .68f, shoulder + (top - shoulder) * .6f}, {x + lift, y - half * .68f, shoulder + (top - shoulder) * .6f}, c);
+		p.quad({x + lift, y - half * .68f, shoulder + (top - shoulder) * .6f}, {x + lift, y + half * .68f, shoulder + (top - shoulder) * .6f}, {x + lift, y, top}, {x + lift, y, top}, c);
+	};
+	leaf(.12f, wide * .5f + .55f, z + high + .7f, frame);
+	leaf(.22f, wide * .5f, z + high, 0x3a322c);
+}
+// A roof with long eaves that turn up, over a rectangle
+void swept_roof(pile& p, float x0, float y0, float x1, float y1, float z, float rise, float eaves, uint32_t tile, uint32_t edge) {
+	auto r = [&](float by) { return box(x0 - by, y0 - by, x1 + by, y1 + by); };
+	float low = std::min(x1 - x0, y1 - y0) * .5f;
+	p.loft(r(eaves * .3f), z - .9f, r(eaves), z, edge); // the underside
+	p.walls(r(eaves), z, z + .5f, edge);
+	p.loft(r(eaves), z + .5f, r(eaves * .2f), z + rise * .24f + .5f, tile);
+	p.loft(r(eaves * .2f), z + rise * .24f + .5f, r(-low * .55f), z + rise * .62f, tile);
+	p.loft(r(-low * .55f), z + rise * .62f, r(-low * .94f), z + rise, tile);
+	p.block(r(-low * .93f), z + rise - .3f, z + rise + .7f, edge, edge);
+	for(float a : {x0 - eaves, x1 + eaves}) // the corners
+		for(float b : {y0 - eaves, y1 + eaves})
+			p.loft(around(a, b, .5f, 4), z + .2f, around(a + (a < x0 ? -.5f : .5f), b + (b < y0 ? -.5f : .5f), .05f, 4), z + 2.f, edge);
+}
+// A tapering tower of clay with the ends of its beams showing
+void clay_tower(pile& p, float x, float y, float z, float r, float high, uint32_t clay, uint32_t tip) {
+	p.loft(around(x, y, r, 10), z, around(x, y, r * .62f, 10), z + high * .8f, clay);
+	p.loft(around(x, y, r * .62f, 10), z + high * .8f, around(x, y, .12f, 10), z + high, clay);
+	for(int32_t k = 1; k < 5; ++k)
+		for(int32_t i = 0; i < 6; ++i) {
+			float a = (float(i) + .5f * float(k % 2)) / 6.f * 2.f * pi, rr = r * (1.f - .095f * float(k)) + .5f;
+			p.block(around(x + std::cos(a) * rr, y + std::sin(a) * rr, .17f, 4), z + high * .16f * float(k), z + high * .16f * float(k) + .35f, wood, wood);
+		}
+	p.loft(around(x, y, .1f, 6), z + high - .3f, around(x, y, .55f, 6), z + high + .5f, tip);
+	p.loft(around(x, y, .55f, 6), z + high + .5f, around(x, y, .05f, 6), z + high + 1.4f, tip);
+}
+
+// What rises over the palace where people don't build spires. Lower and plainer where nobody rules.
+void local_tower(pile& p, seat const& s, power const& w, dress const& d) {
+	float x = s.tower.x, y = s.tower.y, half = s.tower.z, roof = s.wings[0].height;
+	bool grand = w.by != rule::elsewhere;
+	uint32_t tip = w.by == rule::crown ? gold : d.trim;
+	float high = (s.tower.w - roof) * (grand ? 1.f : .55f); // over the roof
+	auto sq = [&](float h) { return box(x - h, y - h, x + h, y + h); };
+	switch(s.built) {
+	case manner::arab: {
+		float r = half * (grand ? 1.45f : 1.1f);
+		p.block(sq(r + 1.f), roof - 1.f, roof + 4.f, d.wall, d.trim);
+		p.walls(around(x, y, r, 16), roof + 4.f, roof + 4.f + high * .22f, d.wall, windows(high * .24f, roof + 4.f + high * .22f));
+		p.block(around(x, y, r + .5f, 16), roof + 3.8f + high * .22f, roof + 4.6f + high * .22f, d.trim, d.trim);
+		dome(p, x, y, roof + 4.6f + high * .22f, r, high * .5f, d.roof, .32f, tip);
+		if(grand)
+			for(float e : {s.wings[0].y0 + 2.4f, s.wings[0].y1 - 2.4f}) { // corner pavilions
+				p.block(around(s.wings[0].x1 - 2.4f, e, 2.6f, 8), 0.f, roof + 5.f, d.trim, d.trim);
+				dome(p, s.wings[0].x1 - 2.4f, e, roof + 5.f, 2.5f, 4.2f, d.roof, .32f, tip);
+			}
+		break;
+	}
+	case manner::indian: {
+		auto pavilion = [&](float a, float b, float z, float r) { // a dome on slender pillars
+			p.block(box(a - r, b - r, a + r, b + r), z, z + .7f, d.trim, d.trim);
+			for(float i : {-.72f, .72f})
+				for(float j : {-.72f, .72f})
+					p.block(box(a + i * r - .22f, b + j * r - .22f, a + i * r + .22f, b + j * r + .22f), z + .7f, z + .7f + r * 1.5f, d.trim, d.trim);
+			p.block(box(a - r * 1.25f, b - r * 1.25f, a + r * 1.25f, b + r * 1.25f), z + .7f + r * 1.5f, z + 1.2f + r * 1.5f, d.trim, d.trim);
+			dome(p, a, b, z + 1.2f + r * 1.5f, r * .95f, r * 1.15f, d.roof, .22f, tip);
+		};
+		float r = half * (grand ? 1.3f : .9f);
+		p.block(sq(r + 2.f), roof - 1.f, roof + high * .2f, d.wall, d.trim, windows(high * .2f, roof + high * .2f));
+		p.walls(around(x, y, r, 16), roof + high * .2f, roof + high * .34f, d.trim);
+		dome(p, x, y, roof + high * .34f, r, high * .42f, d.roof, .26f, tip);
+		if(grand) {
+			for(float a : {-1.f, 1.f})
+				for(float b : {-1.f, 1.f})
+					pavilion(x + a * (r + .6f), y + b * (r + .6f), roof + high * .2f, 1.7f);
+			for(float e : {.02f, .25f, .75f, .98f})
+				pavilion(s.wings[0].x1 - 3.f, glm::mix(s.wings[0].y0 + 3.f, s.wings[0].y1 - 3.f, e), roof + 1.f, 2.2f);
+		}
+		break;
+	}
+	case manner::east_asian: {
+		float z = roof + 3.f, h = half * 1.9f;
+		int32_t floors = grand ? 2 : 1;
+		for(int32_t i = 0; i < floors; ++i) { // upper halls, each smaller than the one below
+			float deep = h * .55f, up = high * .2f;
+			p.walls(box(x - deep, y - h, x + deep, y + h), z, z + up, d.wall, windows(up, z + up));
+			for(float a : {-1.f, 1.f})
+				for(int32_t k = 0; k <= 4; ++k)
+					p.block(around(x + a * deep, y - h + float(k) * h * .5f, .4f, 6), z, z + up, 0x8f2f22, 0x8f2f22);
+			swept_roof(p, x - deep, y - h, x + deep, y + h, z + up, high * .2f, 2.8f, d.roof, tip);
+			z += high * (i + 1 < floors ? .3f : .2f) + up * .3f;
+			h *= .72f;
+		}
+		break;
+	}
+	case manner::african: {
+		uint32_t egg = w.by == rule::crown ? gold : 0xf2ead6; // ostrich eggs on the points
+		clay_tower(p, x, y, roof - 2.f, half * 1.1f, high * (grand ? .95f : .8f), d.wall, egg);
+		if(grand)
+			for(float e : {-1.f, 1.f})
+				clay_tower(p, x, y + e * half * 2.3f, roof - 2.f, half * .8f, high * .62f, d.wall, egg);
+		break;
+	}
+	case manner::southern: { // a bell tower with an open storey and a low roof
+		float shaft = s.tower.w * (grand ? .66f : .52f), open = half * 1.5f;
+		p.walls(sq(half), 0.f, shaft, d.wall, windows(5.f, shaft - 7.f));
+		p.block(sq(half + .7f), shaft, shaft + .9f, d.trim, d.trim);
+		p.walls(sq(half * .5f), shaft + .9f, shaft + .9f + open, 0x4a4038);
+		for(float a : {-1.f, 0.f, 1.f})
+			for(float b : {-1.f, 0.f, 1.f})
+				if(a != 0.f || b != 0.f)
+					p.block(box(x + a * half * .82f - .7f, y + b * half * .82f - .7f, x + a * half * .82f + .7f, y + b * half * .82f + .7f), shaft + .9f, shaft + .9f + open, d.wall, d.wall);
+		p.block(sq(half + .5f), shaft + .9f + open, shaft + 2.f + open, d.trim, d.trim);
+		p.loft(sq(half + 1.f), shaft + 2.f + open, sq(.15f), shaft + 2.f + open + half * (grand ? 1.3f : .7f), d.roof);
+		float top = shaft + 1.7f + open + half * (grand ? 1.3f : .7f);
+		if(w.by == rule::crown)
+			crown(p, x, y, top, 2.f);
+		else if(grand)
+			dome(p, x, y, top, .8f, 1.2f, gold);
+		break;
+	}
+	case manner::new_world: { // a dome on a ring of columns
+		float r = half * (grand ? 1.5f : 1.f), z = roof + 4.f;
+		p.block(sq(r + 1.5f), roof - 1.f, z, d.wall, d.trim);
+		p.walls(around(x, y, r * .8f, 16), z, z + high * .3f, d.wall, windows(high * .3f, z + high * .3f));
+		for(auto const& q : around(x, y, r * .97f, 16))
+			p.walls(around(q.x, q.y, .42f, 6), z, z + high * .3f, d.trim);
+		p.block(around(x, y, r * 1.08f, 16), z + high * .3f, z + high * .3f + 1.f, d.trim, d.trim);
+		p.walls(around(x, y, r * .86f, 16), z + high * .3f + 1.f, z + high * .38f, d.wall);
+		float top = z + high * .38f;
+		dome(p, x, y, top, r * .86f, high * .28f, w.by == rule::crown ? copper : d.roof, 0.f, d.trim);
+		top += high * .26f;
+		if(w.by == rule::crown)
+			crown(p, x, y, top, 2.f);
+		else if(grand) {
+			p.block(around(x, y, r * .24f, 8), top, top + high * .1f, d.trim, d.trim);
+			dome(p, x, y, top + high * .1f, r * .24f, r * .3f, d.roof);
+		}
+		break;
+	}
+	default: break;
+	}
+}
+
+// The front where there never were any columns or gables. True if it has been built.
+bool local_front(pile& p, seat const& s, power const& w, dress const& d) {
+	auto const& f = s.wings[0];
+	float x = f.x1, h = f.height, mid = (f.y0 + f.y1) * .5f, half = std::min(14.f, (f.y1 - f.y0) * .16f);
+	bool grand = w.by != rule::elsewhere;
+	uint32_t shine = w.by == rule::crown ? gold : d.trim;
+	auto along = [&](float step, float clear, auto&& put) {
+		for(float e : {-1.f, 1.f})
+			for(float y = clear; y < (f.y1 - f.y0) * .5f - 1.5f; y += step)
+				put(mid + e * y);
+	};
+	switch(s.built) {
+	case manner::arab:
+	case manner::indian: { // a tall gate with a deep arch, smaller arches beside it
+		float top = h + (grand ? 6.f : 2.f), out = 3.f;
+		p.block(box(x - 3.f, mid - half * .8f, x + out, mid + half * .8f), 0.f, top, d.wall, d.trim);
+		p.block(box(x - 3.2f, mid - half * .8f - .4f, x + out + .4f, mid + half * .8f + .4f), top, top + 1.f, shine, d.trim);
+		for(float e : {-1.f, 1.f}) {
+			p.block(around(x + out - .4f, mid + e * half * .8f, 1.3f, 8), 0.f, top + 2.5f, d.trim, d.trim);
+			dome(p, x + out - .4f, mid + e * half * .8f, top + 2.5f, 1.4f, 2.2f, d.roof, .3f, shine);
+		}
+		arch(p, x + out, mid, .6f, half * .95f, top - 3.f, shine);
+		along(5.2f, half + 2.6f, [&](float y) {
+			arch(p, x + .4f, y, 2.4f, 2.8f, h * .44f, d.trim);
+			arch(p, x + .4f, y, h * .6f, 2.f, h * .26f, d.trim);
+		});
+		for(float y = f.y0 + .8f; y < f.y1; y += 2.2f) // teeth along the top of the wall
+			p.block(box(x - .5f, y - .6f, x + .3f, y + .6f), h + 2.f, h + 3.4f, d.trim, d.trim);
+		for(int32_t i = 0; i < 3; ++i)
+			p.block(box(x + out, mid - half * .8f - 1.f + float(i), x + out + 3.f - float(i), mid + half * .8f + 1.f - float(i)), 0.f, float(i + 1) * .25f, 0xd9cdb2, 0xe2d8c0);
+		return true;
+	}
+	case manner::east_asian: { // pillars under the eaves, on a terrace with a broad stair
+		uint32_t pillar = w.by == rule::republic ? 0x7a3a2c : 0xa33424;
+		p.block(box(x, f.y0 - 1.f, x + 5.f, f.y1 + 1.f), 0.f, 1.8f, d.foot, 0xd5cdb9);
+		for(int32_t i = 0; i < 6; ++i)
+			p.block(box(x + 5.f, mid - 9.f, x + 8.f - float(i) * .5f, mid + 9.f), 0.f, 1.8f * float(i + 1) / 6.f, 0xcfc7b3, 0xdcd4c0);
+		for(float y = f.y0 + 1.f; y <= f.y1 - .9f; y += (f.y1 - f.y0 - 2.f) / std::floor((f.y1 - f.y0) / 5.f))
+			p.block(around(x + 3.6f, y, .62f, 8), 1.8f, h - .6f, pillar, pillar);
+		p.block(box(x + 3.1f, f.y0, x + 4.1f, f.y1), h - 1.8f, h - .8f, w.by == rule::crown ? 0x2f6f6a : d.trim, d.trim);
+		swept_roof(p, x - 1.f, f.y0, x + 4.f, f.y1, h - .6f, 2.4f, 1.8f, d.roof, shine);
+		if(grand) { // a second roof over the entrance
+			p.walls(box(x - 2.f, mid - 9.f, x + 4.f, mid + 9.f), h - .5f, h + 2.5f, d.wall);
+			swept_roof(p, x - 3.f, mid - 9.f, x + 4.4f, mid + 9.f, h + 2.5f, 5.f, 2.f, d.roof, shine);
+			p.block(box(x + 4.3f, mid - 3.f, x + 4.7f, mid + 3.f), h - 3.4f, h - .9f, 0x24443f, gold);
+		}
+		along(5.f, 2.5f, [&](float y) { p.block(box(x, y - 1.5f, x + .3f, y + 1.5f), 1.8f, h * .5f, 0x5a3324, 0x5a3324); });
+		return true;
+	}
+	case manner::african: { // clay buttresses that end in points above the wall
+		along(5.6f, half * .75f, [&](float y) {
+			p.loft(box(x - .5f, y - 1.3f, x + 2.2f, y + 1.3f), 0.f, box(x - .5f, y - .7f, x + .7f, y + .7f), h + 1.5f, d.wall);
+			p.loft(box(x - .5f, y - .7f, x + .7f, y + .7f), h + 1.5f, around(x + .1f, y, .05f, 4, -2.356f), h + (grand ? 5.f : 3.f), d.wall);
+			for(float z : {h * .45f, h * .65f, h * .85f})
+				p.block(box(x + .6f, y + 1.6f, x + 2.f, y + 2.f), z, z + .4f, wood, wood);
+			p.block(box(x, y + 2.1f, x + .25f, y + 3.5f), h * .5f, h * .68f, 0x3a2c20, d.trim);
+		});
+		p.block(box(x - 1.f, mid - half * .6f, x + 3.2f, mid + half * .6f), 0.f, h * .9f, d.wall, d.trim);
+		p.block(box(x - 1.f, mid - half * .6f - .3f, x + 3.5f, mid + half * .6f + .3f), h * .9f, h * .9f + 1.f, shine, d.trim);
+		arch(p, x + 3.2f, mid, .3f, half * .55f, h * .62f, d.trim);
+		return true;
+	}
+	default: return false;
+	}
+}
+
 void tower(pile& p, seat const& s, power const& w, dress const& d) {
+	if(own_way(w) && s.built != manner::northern) {
+		local_tower(p, s, w, d);
+		return;
+	}
 	float x = s.tower.x, y = s.tower.y, half = s.tower.z, high = s.tower.w, k = half / 8.f;
 	auto sq = [&](float h) { return box(x - h, y - h, x + h, y + h); };
 	auto oct = [&](float r) { return around(x, y, r, 8, pi / 8.f); };
@@ -311,6 +564,8 @@ void relief(pile& p, float x, float y, float z, float wide, float high, int32_t 
 void front(pile& p, seat const& s, power const& w, dress const& d) {
 	auto const& f = s.wings[0];
 	float x = f.x1, h = f.height, mid = (f.y0 + f.y1) * .5f, half = std::min(14.f, (f.y1 - f.y0) * .16f);
+	if(own_way(w) && local_front(p, s, w, d))
+		return;
 	constexpr float bay = 6.9f; // three windows
 	auto face = [&](float y) { // wings at the ends may stand further out
 		float most = x;
@@ -388,6 +643,30 @@ void square(pile& p, seat const& s, power const& w, dress const& d) {
 		}
 	}
 	auto statue = [&](float x, float y, float size, bool stands) {
+		if(!european(s.built) && own_way(w)) { // what stands there in place of a king on a horse
+			if(s.built == manner::east_asian) { // an urn for incense between two stone lions
+				p.block(box(x - 2.f, y - 2.f, x + 2.f, y + 2.f), 0.f, 1.2f, 0xa69f90, 0xb5ae9f);
+				p.loft(around(x, y, 1.f, 10), 1.2f, around(x, y, 1.9f, 10), 3.6f, bronze);
+				p.loft(around(x, y, 1.9f, 10), 3.6f, around(x, y, .3f, 10), 5.4f, bronze);
+				for(float e : {-6.f, 6.f}) {
+					p.block(box(x - 1.6f, y + e - 1.1f, x + 1.6f, y + e + 1.1f), 0.f, 2.f, 0x8f8a80, 0x9d978b);
+					p.loft(box(x - 1.3f, y + e - .8f, x + 1.1f, y + e + .8f), 2.f, box(x - .1f, y + e - .6f, x + 1.1f, y + e + .6f), 4.2f, 0xb5ae9f);
+					p.block(box(x, y + e - .8f, x + 1.7f, y + e + .8f), 4.f, 5.5f, 0xbfb8a8, 0xbfb8a8);
+				}
+			} else if(s.built == manner::african) { // a great tree to meet under
+				p.loft(around(x, y, 1.3f, 8), 0.f, around(x, y, .8f, 8), 5.f, wood);
+				for(auto const& q : {glm::vec3(0.f, 0.f, 5.6f), glm::vec3(2.6f, 1.6f, 4.6f), glm::vec3(-2.2f, -2.2f, 4.8f)}) {
+					p.loft(around(x + q.x, y + q.y, 1.6f, 9), q.z - 1.2f, around(x + q.x, y + q.y, 4.6f, 9), q.z + 1.2f, 0x4d6a33);
+					p.loft(around(x + q.x, y + q.y, 4.6f, 9), q.z + 1.2f, around(x + q.x, y + q.y, 1.f, 9), q.z + 4.f, 0x5f7d3e);
+				}
+			} else { // a basin
+				p.block(around(x, y, 5.2f, 8), 0.f, .9f, d.trim, d.trim);
+				p.lid(around(x, y, 4.5f, 8), 1.f, 0x4f8d93);
+				p.loft(around(x, y, .6f, 8), 1.f, around(x, y, 1.7f, 8), 2.6f, d.trim);
+				p.lid(around(x, y, 1.6f, 8), 2.65f, 0x7fb6ba);
+			}
+			return;
+		}
 		p.block(box(x - 4.5f, y - 2.6f, x + 4.5f, y + 2.6f), 0.f, 1.2f, 0x8f8a80, 0x9d978b);
 		p.block(box(x - 3.6f, y - 1.8f, x + 3.6f, y + 1.8f), 1.2f, 6.f, 0xa69f90, 0xb5ae9f);
 		if(stands)
@@ -415,7 +694,7 @@ void square(pile& p, seat const& s, power const& w, dress const& d) {
 	switch(w.by) {
 	case rule::crown: {
 		statue(glm::mix(q.x, q.y, .62f), mid, 2.6f, true);
-		int32_t n = w.elections ? 5 : 11; // the household cavalry, fewer where parliament has its say
+		int32_t n = std::min(w.elections ? 5 : 11, std::max(1, int32_t((wide * .5f - 22.f) / 2.3f))); // the household cavalry, fewer where parliament has its say
 		riders(q.x + 8.f, q.z + 4.f, mid - 18.f, n, 0.f);
 		riders(q.x + 8.f, mid + 18.f, q.w - 4.f, n, 0.f);
 		if(yard) {
@@ -521,12 +800,24 @@ flag_picture shrink_flag(uint8_t const* rgba, int32_t w, int32_t h) {
 	return f;
 }
 
+seat town_palace(float x, float y, float turn, manner built) {
+	seat s;
+	s.x = x;
+	s.y = y;
+	s.turn = turn;
+	s.built = built;
+	s.wings = {{-20.f, -37.f, 0.f, 37.f, 17.f}, {-57.f, -37.f, -20.f, -21.f, 14.f}, {-57.f, 21.f, -20.f, 37.f, 14.f}};
+	s.tower = {-10.f, 0.f, 5.5f, 52.f};
+	s.square = {2.f, 42.f, -38.f, 38.f};
+	return s;
+}
+
 pile seat_model(seat const& s, power const& given) {
 	pile p;
 	if(!s.stands())
 		return p;
 	auto const& w = given;
-	auto d = dress_of(w);
+	auto d = dress_of(w, s.built);
 	for(auto const& q : s.wings) {
 		auto r = box(q.x0, q.y0, q.x1, q.y1);
 		auto wider = [&](float by) { return box(q.x0 - by, q.y0 - by, q.x1 + by, q.y1 + by); };
@@ -535,7 +826,9 @@ pile seat_model(seat const& s, power const& given) {
 		p.walls(wider(.35f), 0.f, 2.2f, d.foot);
 		p.lid(wider(.35f), 2.2f, d.foot);
 		p.block(wider(.9f), h - 1.2f, h, d.trim, d.trim);
-		if(d.flat) {
+		if(s.built == manner::east_asian && w.by != rule::fascist) {
+			swept_roof(p, q.x0, q.y0, q.x1, q.y1, h, low * .75f, 2.6f, d.roof, w.by == rule::crown ? gold : d.trim);
+		} else if(d.flat) {
 			p.block(wider(.3f), h, h + 2.2f, d.wall, d.roof);
 		} else { // a steep slope and then a shallow one
 			float in = std::min(4.f, low * .4f), last = low * .96f;
@@ -551,7 +844,7 @@ pile seat_model(seat const& s, power const& given) {
 
 	// the flag of whoever holds the town, towards the square and the yard
 	auto const& f = s.wings[0];
-	float ridge = f.height + (d.flat ? 4.5f : 7.5f), x = (f.x0 + f.x1) * .5f, mid = (f.y0 + f.y1) * .5f;
+	float ridge = f.height + (!d.flat ? 7.5f : own_way(w) ? 2.f : 4.5f), x = (f.x0 + f.x1) * .5f, mid = (f.y0 + f.y1) * .5f;
 	if(w.by == rule::elsewhere)
 		flagpole(p, x, mid + (s.tower.z > 0.f ? s.tower.z + 8.f : 0.f), ridge, 11.f, 8.f, w);
 	else

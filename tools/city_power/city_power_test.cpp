@@ -1,10 +1,12 @@
 // Checks which look each government in the base game, Divergences of Darkness and HPM gets, and that every look can be built.
 // Build: c++ -std=c++20 -I src/city tools/city_power/city_power_test.cpp src/city/city_seat.cpp src/city/city_life.cpp (needs only headers of GLEW and GLM)
+#include "city_gen.hpp"
 #include "city_seat.hpp"
 #include <cmath>
 #include <cstdio>
 
 using namespace city_view;
+using city_gen::palace_back, city_gen::palace_side, city_gen::palace_square;
 
 // city_life.cpp, where pile's shapes are, also refers to the renderer
 int32_t renderer::set_model(int32_t id, pile const&) { return id; }
@@ -33,7 +35,10 @@ int main() {
 	full.tower = {-26.f, 0.f, 8.f, 95.f};
 	full.square = {2.f, 42.f, -50.f, 46.f};
 	full.yard = {-240.f, -150.f, -42.f, 50.f};
-	for(auto const& s : {small, full})
+	std::vector<seat> all{small, full};
+	for(int m = 0; m < 7; ++m)
+		all.push_back(town_palace(100.f, -50.f, 1.f, manner(m)));
+	for(auto const& s : all)
 		for(auto by : {rule::elsewhere, rule::crown, rule::republic, rule::fascist, rule::communist})
 			for(int i = 0; i < 8; ++i) {
 				power w;
@@ -50,6 +55,25 @@ int main() {
 				check(sound, "a model with corners out of place");
 				if(!i)
 					std::printf("look %d: %zu corners\n", int(by), p.corners.size());
+			}
+	for(int m = 1; m < 7; ++m) // each tradition has a look of its own until fascists or communists take over
+		for(auto by : {rule::elsewhere, rule::crown, rule::republic}) {
+			power w;
+			w.by = by;
+			check(seat_model(town_palace(0.f, 0.f, 0.f, manner(m)), w).corners.size() != seat_model(town_palace(0.f, 0.f, 0.f, manner::northern), w).corners.size(), "two traditions that look the same");
+		}
+	for(auto const& s : all) // nothing of an invented town's palace may reach past the ground city_gen keeps free
+		if(s.square.y == 42.f && s.wings[0].x0 == -20.f)
+			for(auto by : {rule::elsewhere, rule::crown, rule::republic, rule::fascist, rule::communist}) {
+				power w;
+				w.by = by;
+				w.elections = true;
+				for(auto const& c : seat_model(s, w).corners)
+					if(c.x > palace_square * 20.f || c.x < -palace_back * 20.f || std::abs(c.z) > palace_side * 20.f) {
+						std::printf("manner %d, look %d reaches %.1f, %.1f\n", int(s.built), int(by), double(c.x) / 20., double(-c.z) / 20.);
+						check(false, "a palace larger than its ground");
+						break;
+					}
 			}
 	uint8_t dots[48 * 32 * 4] = {};
 	for(int y = 0; y < 32; ++y)

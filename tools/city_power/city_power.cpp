@@ -1,12 +1,16 @@
 // Draws the seat of government in a real city under each kind of rule, without the game.
 //   city_power <out folder> <folder> <province> <flags folder> <square, front, town, late or night>
-// One view each time, because the light moves slowly from one hour to the next. Run several side by side.
+//   city_power <out folder> made <seed> <style 0-6> <flags folder> <palace, town or other>
+// The second way draws the palace of an invented capital. One view each time, because the light moves slowly from one hour to the next. Run several side by side.
 // The city's pictures must lie in the folder as <province>_land.rgba and so on: raw RGBA, with the size in <province>_land.size.
 // A flag is <name>.rgba with <name>.size. Without any, the country's colour is used.
 // Build: see .github/workflows/city-power.yml
+#include "city_gen.hpp"
 #include "city_life.hpp"
 #include <GLFW/glfw3.h>
+#include <array>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 
@@ -31,8 +35,10 @@ struct view {
 } // namespace
 
 int main(int argc, char** argv) {
-	if(argc != 6)
+	if(argc != 6 && argc != 7)
 		return 2;
+	bool made = argc == 7;
+	std::string const wanted = argv[argc - 1], flags = argv[argc - 2];
 	int32_t const w = 1600, h = 900;
 	if(!glfwInit())
 		return 1;
@@ -50,15 +56,15 @@ int main(int argc, char** argv) {
 
 	std::string base = std::string(argv[2]) + "/" + argv[3], wrong;
 	layout places;
-	auto text = bytes(base + "_places.txt");
-	if(!read_places(std::string_view(text.data(), text.size()), places, wrong) || !places.rulers.stands()) {
+	auto text = made ? std::vector<char>{} : bytes(base + "_places.txt");
+	if(!made && (!read_places(std::string_view(text.data(), text.size()), places, wrong) || !places.rulers.stands())) {
 		std::printf("no seat: %s\n", wrong.c_str());
 		return 1;
 	}
 	std::vector<char> raw[5];
 	picture p[5];
 	char const* kinds[] = {"_land", "_town", "_mask", "_far", "_zones"};
-	for(int32_t i = 0; i < 5; ++i) {
+	for(int32_t i = 0; i < 5 && !made; ++i) {
 		raw[i] = bytes(base + kinds[i] + ".rgba");
 		std::ifstream(base + kinds[i] + ".size") >> p[i].w >> p[i].h;
 		p[i].rgba = reinterpret_cast<uint8_t const*>(raw[i].data());
@@ -66,7 +72,38 @@ int main(int argc, char** argv) {
 			return 1;
 	}
 	renderer gl;
-	auto file = bytes(base + ".city");
+	city_gen::town invented;
+	uint8_t const nothing[4] = {0, 0, 0, 0};
+	if(made) {
+		city_gen::site s;
+		s.seed = uint32_t(std::atoi(argv[3]));
+		s.houses = city_gen::style(std::atoi(argv[4]));
+		s.soil = s.houses == city_gen::style::arab ? city_gen::ground::desert : s.houses == city_gen::style::african || s.houses == city_gen::style::indian ? city_gen::ground::dry : city_gen::ground::fields;
+		s.belief = std::array{city_gen::faith::church, city_gen::faith::church, city_gen::faith::mosque, city_gen::faith::pagoda, city_gen::faith::temple, city_gen::faith::mosque, city_gen::faith::church}[size_t(s.houses)];
+		s.coast = s.seed % 2 == 0;
+		s.sea = 1.f;
+		s.ruled_from = true;
+		invented = city_gen::make(s);
+		if(invented.places.palace.empty()) {
+			std::puts("no room for a palace");
+			return 1;
+		}
+		auto const& q = invented.places.palace[0];
+		places.rulers = town_palace(q.x, q.y, q.turn, manner(s.houses));
+		for(auto const& b : invented.places.bastions)
+			places.bastions.push_back({b.x, b.y, b.turn});
+		places.ramparts = invented.places.ramparts;
+		places.wall_top = invented.places.wall_top;
+		places.mills = false;
+		places.sprawling = true;
+		auto pic = [](city_gen::picture const& i) { return picture{i.rgba.data(), i.size, i.size}; };
+		p[0] = pic(invented.land);
+		p[1] = pic(invented.built);
+		p[2] = pic(invented.mask);
+		p[3] = pic(invented.far_land);
+		p[4] = picture{nothing, 1, 1};
+	}
+	auto file = made ? invented.file : bytes(base + ".city");
 	if(!gl.load(file.data(), file.size(), p[0], p[1], p[2], p[3], p[4], places.changes)) {
 		std::puts(gl.error().c_str());
 		return 1;
@@ -103,24 +140,32 @@ int main(int argc, char** argv) {
 		{"late", 0.f, 0.f, 420.f, -2.188f - .5f, .45f, 650000.f, 1},
 		{"night", 4.f, -2.f, 300.f, -2.188f + .62f, .36f, 120000.f, 3},
 	};
+	float const ahead = -1.5708f - places.rulers.turn;
+	view const made_views[] = {
+		{"palace", 2.f, 0.f, 185.f, ahead + .5f, .36f, 60000.f, 0},
+		{"town", 0.f, 0.f, 620.f, ahead + .5f, .5f, 60000.f, 0},
+		{"other", 2.f, 0.f, 185.f, ahead - .6f, .36f, 60000.f, 0},
+	};
 	bool bad = false;
 	for(auto const& s : shots)
-		for(auto const& v : views) {
-			if(std::string(argv[5]) != v.name || (s.name[0] > '4' && std::string(v.name) != "square"))
+		for(auto const& v : made ? std::vector<view>(std::begin(made_views), std::end(made_views)) : std::vector<view>(std::begin(views), std::end(views))) {
+			if(wanted != v.name)
+				continue;
+			if(made ? (wanted == "palace" ? s.name[0] > '4' : wanted == "town" ? s.name[0] != '1' : s.name[0] != '7') : s.name[0] > '4' && wanted != "square")
 				continue;
 			happenings now;
 			now.people = v.people;
 			now.fort = v.people < 300000.f ? 1 : 0;
 			now.colour = s.who.colour;
 			now.government = s.who;
-			if(auto f = bytes(std::string(argv[4]) + "/" + s.flag + ".rgba"); !f.empty()) {
+			if(auto f = bytes(flags + "/" + s.flag + ".rgba"); !f.empty()) {
 				int32_t fw = 0, fh = 0;
-				std::ifstream(std::string(argv[4]) + "/" + s.flag + ".size") >> fw >> fh;
+				std::ifstream(flags + "/" + s.flag + ".size") >> fw >> fh;
 				if(f.size() == size_t(fw) * size_t(fh) * 4)
 					now.government.flag = shrink_flag(reinterpret_cast<uint8_t const*>(f.data()), fw, fh);
 			}
 			look town;
-			town.year = year_of(places.growth, now.people);
+			town.year = made ? city_gen::year_of(now.people) : year_of(places.growth, now.people);
 			town.walls = now.fort > 0 ? 1.f : 0.f;
 			town.hour = v.hour;
 			town.time = 20.f;
@@ -139,7 +184,7 @@ int main(int argc, char** argv) {
 			glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, out.data());
 			bool trouble = glGetError() != GL_NO_ERROR;
 			bad |= trouble;
-			auto name = std::string(argv[1]) + "/" + v.name + "_" + s.name + ".ppm";
+			auto name = std::string(argv[1]) + "/" + (made ? std::string("made") + argv[4] + "_" : std::string()) + v.name + "_" + s.name + ".ppm";
 			std::ofstream f(name, std::ios::binary);
 			f << "P6 " << w << ' ' << h << " 255\n";
 			for(int32_t y = h - 1; y >= 0; --y)

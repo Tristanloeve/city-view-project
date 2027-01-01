@@ -9,7 +9,7 @@ Work happens on the branch `city-view`.
 - Copenhagen (province 372) has town files in `assets/city`. Every other province on land gets an invented town. Another real city only needs its own files there, no code: see "Files per province".
 - What the game does shows in every town, in the spirit of Rome: Total War. See "What the game changes" below.
 - Copenhagen has the prototype's 19 place names, each with a dark plate. N hides and shows them. Invented towns have no names.
-- Christiansborg shows who governs, see "The seat of government". Invented towns have no such building yet.
+- Christiansborg and the palaces of invented capitals show who governs, see "The seat of government".
 - In the browser prototype but not here yet: street level.
 
 ## Code
@@ -37,8 +37,14 @@ Work happens on the branch `city-view`.
 | enemy regiments, siege, occupation | a camp to the north, gun smoke, fires |
 | rebels, high militancy | fires |
 | government, and whether this is the capital | the tower, walls, flags and square of the seat of government |
+| conquered in a war | blocks in ruins for half a year, then scaffolding, and whole again after six years |
+| foreign rule after a conquest, or an occupation | guards and the owner's flag at the market and the gates, fewer as nationalism wears off over 20 years |
+| won back by a country with a core | the flag at the same places for two years, no guards |
+| any other change of hands | a little building for two years |
 | blockade | no traffic, an enemy line in the Sound |
 | date | snow in winter, where the province lies far enough north or south |
+
+The traces of a conquest come from three things the game saves: the province's nationalism, which starts at 20 years in a peace treaty, the date it last changed hands, and the `war_torn` modifier in Divergences of Darkness and HPM. `damage_of` in `city_life.cpp` turns them into 0 to 1. The ruins are not in the town file: `look::scars` tells the shader where to press the houses down to broken walls. The game doesn't say whether a change of hands without nationalism was a war, so that never gives ruins. A province taken from a subject nation does get nationalism, and so looks conquered.
 
 In Copenhagen the filled-in land waits for the game as well: the rail yards for railroad 2, the shipyard island for naval base 2, the north harbour for naval base 3, and the industrial quay for eight factory levels.
 
@@ -65,6 +71,16 @@ One building keeps its place and shape, and the government changes how it looks.
 Another real city needs only lines in its places file. `tools/city_power` checks the looks and draws Copenhagen's in Actions, without the game.
 
 Copenhagen: the real palace had no tower between 1794 and the third palace, begun in 1906, and lay in ruins after the fire of 1884. Here the building with its tower stands all the time, on the real one's ground.
+
+### In invented towns
+
+The capital gets a palace with a square. So does every town that some country in the game's files calls its capital, even if that country doesn't exist now: it then has the plain look of `elsewhere`. `has_palace` in `city_scene.cpp` decides, and the town is made anew if the answer has changed when the view opens.
+
+- `find_palace` in `city_gen.cpp` picks the ground: near the market, in line with the streets, front towards the market, dry, and clear of the main roads and the wall. It looks only at the finished blocks, so it does not depend on the shape of the town. `make_way` then cuts the ground out of the blocks and streets. The rest of the town is the same as without a palace.
+- `town_palace` in `city_seat.cpp` puts the building there. It follows the seven ways of building in `peoples.txt`: a spire (`northern`), a bell tower (`southern`), a turquoise dome and a tall gate (`arab`), swept roofs and red pillars (`east_asian`), pavilions with domes (`indian`), clay towers and buttresses (`african`), a dome on columns (`new_world`).
+- Monarchies and republics build in their own tradition. Fascists and communists keep their own towers, pillars and reliefs everywhere.
+
+`city_gen_test` checks that there is room in many towns and that the rest of the town stays the same.
 
 ## Place names
 
@@ -98,7 +114,8 @@ Named by the province id from the game files, here with Copenhagen's 372. A real
 | `crane` | on the quay, reaching out over the water |
 | `navy`, `anchorage`, `blockade` | warships in port, those there is no room for, and the enemy line |
 | `bastion`, `outwork` | on the wall and in front of it, facing out |
-| `fire` | among the houses |
+| `fire` | among the houses, for fires and for ruins after a war. Keep it some 60 m from a landmark. |
+| `post` | an open spot for guards, facing the way they look |
 | `friends`, `foes` | camps, clear of the city at its largest |
 | `rail <east> <north> <east> <north> ...` | a railway from its station outwards. The first is used from railroad 1, the rest from railroad 3. |
 | `lane <east> <north> <east> <north> ...` | where trading ships sail, at most one |
@@ -172,8 +189,12 @@ Roads and a market come first, then streets that divide the land into blocks, th
 
 It takes about half a second and 20 to 60 MB while a town is opened. To check it without the game, or to write a town to disk:
 
-    c++ -std=c++20 -O2 -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp -o city_gen_test
+    clang++ -std=c++20 -O2 -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp -o city_gen_test
     city_gen_test check 1 60
+
+Use clang, as above. GCC 15 makes a different town, with churches and farms drawn out of shape.
+
+`tools/city_look/city_look.cpp` draws a town to a picture without the game, for instance three years after a conquest, and `city_past_test.cpp` checks the rules for it. Actions runs both on each push that changes how a town is made or drawn (`city-look.yml`), and keeps the pictures as `city-look`.
 
 ## Building
 

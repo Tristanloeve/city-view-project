@@ -148,7 +148,7 @@ outwork -814.266 -76.859 3.03
 outwork -220.225 805.595 2.33
 
 # among the houses
-fire 103 -395 0
+fire 80 -265 0
 fire -200 30 0
 fire 340 120 0
 fire 800 -680 0
@@ -158,8 +158,15 @@ fire -50 320 0
 fire 1000 -470 0
 fire 250 -150 0
 fire -480 -90 0
-fire 150 600 0
+fire 400 600 0
 fire 480 -250 0
+
+# open spots for guards: Kongens Nytorv, Amalienborg, Gammeltorv, the riding ground at Christiansborg, Højbro Plads
+post 535 20 -2.4
+post 970 460 0
+post -310 -260 -1
+post 73 -542 -2.6
+post 200 -58 -1.6
 
 # camps of own and allied regiments
 friends 660 -2120 0.2

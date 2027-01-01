@@ -515,6 +515,7 @@ struct block {
 	shape outline; // to the middle of the streets around it
 	float year;
 	use as;
+	bool gone = false; // had to make way for the palace
 };
 
 struct builder {
@@ -534,6 +535,9 @@ struct builder {
 	std::vector<street> streets;
 	std::vector<block> blocks;
 	std::vector<heap> heaps;
+	heap waste;                // what would have stood where the palace is
+	bool wasted = false;
+	std::vector<block> rests;  // what the palace left of the blocks around it
 	std::vector<int16_t> trees, earth;
 	std::vector<uint32_t> earth_ix;
 	plan kept;
@@ -850,11 +854,44 @@ struct builder {
 				kept.outworks.push_back(facing(w, dir));
 		}
 
+		// fires and ruins: nearest first, so that a small town has them too
+		std::vector<vec> burns;
 		for(auto const& b : blocks) {
 			vec m = middle_of(b.outline);
-			if(kept.fires.size() < 12 && b.as == use::houses && length(m) > 90.f && length(m) < wall_radius * .9f && std::all_of(kept.fires.begin(), kept.fires.end(), [&](place const& o) { return length(vec{o.x, o.y} - m) > 130.f; }))
+			if(b.as == use::houses && length(m) > 90.f && length(m) < wall_radius * .9f)
+				burns.push_back(m);
+		}
+		std::stable_sort(burns.begin(), burns.end(), [](vec a, vec b) { return length(a) < length(b); });
+		for(auto m : burns) {
+			if(kept.fires.size() < 12 && std::all_of(kept.fires.begin(), kept.fires.end(), [&](place const& o) { return length(vec{o.x, o.y} - m) > 130.f; }))
 				kept.fires.push_back({m.x, m.y, 0.f});
 		}
+
+		// guards: by turns at a corner of the market and beside a road where it passes the wall
+		std::vector<place> corners, gates;
+		for(size_t i = 0; i < square.size(); i += square.size() > 5 ? 2 : 1) {
+			vec out = unit(square[i].p);
+			corners.push_back(facing(out * 36.f, out));
+		}
+		for(auto const& r : roads)
+			for(size_t i = 1; i < r.size(); ++i) {
+				vec t = unit(r[i] - r[i - 1]), side = left_of(t);
+				bool found = false;
+				for(float at = 0.f; at < length(r[i] - r[i - 1]) && !found; at += 4.f) {
+					vec q = r[i - 1] + t * at;
+					if(length(q) > wall_radius * .6f && past_wall(q) > -12.f) {
+						found = true;
+						if(past_wall(q) < 30.f && to_water(q) > 14.f)
+							gates.push_back(facing(q + side * 5.5f, t));
+					}
+				}
+				if(found)
+					break;
+			}
+		for(size_t i = 0; i < std::max(corners.size(), gates.size()); ++i)
+			for(auto const* l : {&corners, &gates})
+				if(i < l->size() && kept.posts.size() < 8)
+					kept.posts.push_back((*l)[i]);
 
 		// camps on two dry sides of the town, as far apart as can be
 		auto room_towards = [&](float a) {
@@ -892,9 +929,117 @@ struct builder {
 				}
 	}
 
+	// ----- room for a palace -----
+
+	vec by_palace(vec p) const { // as the palace sees it: x out over the square, y to the left
+		auto const& q = kept.palace[0];
+		return turned(p - vec{q.x, q.y}, -q.turn);
+	}
+	bool on_palace(vec p) const {
+		if(kept.palace.empty())
+			return false;
+		vec q = by_palace(p);
+		return q.x < palace_square && q.x > -palace_back && std::abs(q.y) < palace_side;
+	}
+	shape palace_ground() const {
+		auto const& q = kept.palace[0];
+		auto r = frame{{q.x, q.y}, q.turn}.plot(-palace_back, -palace_side, palace_square, palace_side);
+		return {{r[0], 0.f}, {r[1], 0.f}, {r[2], 0.f}, {r[3], 0.f}};
+	}
+
+	// Looks only at the finished blocks, the roads, the water and the wall, so any plan of a town will do.
+	// Near the market, in line with the streets there and with the front towards the market.
+	void find_palace() {
+		float best = 1e9f;
+		place found;
+		for(auto const& b : blocks) {
+			vec m = middle_of(b.outline);
+			if(length(m) > 900.f)
+				continue;
+			for(size_t i = 0; i < b.outline.size(); ++i) {
+				vec side = b.outline[(i + 1) % b.outline.size()].p - b.outline[i].p;
+				if(length(side) < 20.f)
+					continue;
+				for(vec out : {unit(side), unit(side) * -1.f, left_of(unit(side)), left_of(unit(side)) * -1.f})
+					for(float along_it : {-25.f, 0.f, 25.f})
+						for(float across : {-25.f, 0.f, 25.f}) {
+							vec c = m + out * along_it + left_of(out) * across; // the middle of the ground
+							float cost = length(c) + 90.f * (1.f + dot(out, unit(c)));
+							if(cost >= best)
+								continue;
+							vec foot = c + out * ((palace_back - palace_square) * .5f);
+							bool good = true;
+							for(int32_t u = 0; u <= 6 && good; ++u)
+								for(int32_t v = 0; v <= 5 && good; ++v) {
+									vec p = foot + out * mix(-palace_back, palace_square, float(u) / 6.f) + left_of(out) * mix(-palace_side, palace_side, float(v) / 5.f);
+									good = length(p) > 66.f && to_water(p) > 10.f && !under_wall(p, 6.f) && to_road(p) > 9.f && !reserved(p);
+								}
+							if(good) {
+								best = cost;
+								found = facing(foot, out);
+							}
+						}
+			}
+		}
+		if(best < 1e9f)
+			kept.palace.push_back(found);
+	}
+
+	// Everything else in the town stays as it would have been without the palace
+	void make_way() {
+		auto ground = palace_ground();
+		for(auto& b : blocks) {
+			shape rest = b.outline;
+			std::vector<shape> parts;
+			for(size_t i = 0; i < 4 && rest.size() > 2; ++i) { // what lies outside each side in turn
+				vec n = left_of(unit(ground[(i + 1) % 4].p - ground[i].p)), out = n * -1.f;
+				float d = dot(ground[i].p, n);
+				if(auto part = clip(rest, out, -d, 4.f); part.size() > 2)
+					parts.push_back(part);
+				rest = clip(rest, n, d, 0.f);
+			}
+			if(rest.size() < 3 || area_of(rest) < 1.f)
+				continue;
+			b.gone = true;
+			for(auto const& part : parts)
+				rests.push_back({part, b.year, area_of(part) > 900.f ? use::houses : use::park});
+		}
+		std::vector<street> left;
+		for(auto const& k : streets) { // cut off where they meet it
+			float from = 0.f, to = 1.f;
+			for(size_t i = 0; i < 4; ++i) {
+				vec n = left_of(unit(ground[(i + 1) % 4].p - ground[i].p));
+				float a = dot(k.a - ground[i].p, n), b = dot(k.b - ground[i].p, n);
+				if(a < 0.f && b < 0.f)
+					to = -1.f;
+				else if(a < 0.f)
+					from = std::max(from, a / (a - b));
+				else if(b < 0.f)
+					to = std::min(to, a / (a - b));
+			}
+			if(from >= to) {
+				left.push_back(k);
+				continue;
+			}
+			if(from > 0.f)
+				left.push_back({k.a, between(k.a, k.b, from), k.half});
+			if(to < 1.f)
+				left.push_back({between(k.a, k.b, to), k.b, k.half});
+		}
+		streets = left;
+		for(size_t i = 0; i < 4; ++i)
+			streets.push_back({ground[i].p, ground[(i + 1) % 4].p, 3.6f});
+		std::erase_if(kept.fires, [&](place const& f) {
+			vec q = by_palace({f.x, f.y});
+			return q.x < palace_square + 30.f && q.x > -palace_back - 30.f && std::abs(q.y) < palace_side + 30.f;
+		});
+	}
+
 	// ----- buildings -----
 
 	heap& heap_at(vec p) {
+		if(wasted || on_palace(p))
+			return waste;
 		auto k = [](float v) { return std::clamp(int32_t(std::floor((v + 3500.f) / 1000.f)), 0, 6); };
 		return heaps[size_t(k(p.y) * 7 + k(p.x))];
 	}
@@ -1010,10 +1155,10 @@ struct builder {
 			h.life = {};
 			holy_place(h, s.belief, {{}, turn_of(square)}, 1.f, look.wall[3], look.roof[0], seed);
 		}
-		for(auto& b : blocks) {
+		auto raise = [&](block& b) {
 			shape plot = without_streets(b.outline);
 			if(plot.size() < 3 || area_of(plot) < 90.f)
-				continue;
+				return;
 			vec m = middle_of(plot);
 			float room = room_in(plot, m);
 			if(b.as != use::houses && (room < 24.f || to_water(m) < room * 1.5f))
@@ -1032,7 +1177,18 @@ struct builder {
 					if(room_in(plot, p) > 3.f)
 						tree(p, b.year + d.in(0.f, 12.f), 9999.f);
 				}
+		};
+		for(auto& b : blocks) { // the dice fall the same way with and without a palace
+			wasted = b.gone;
+			raise(b);
 		}
+		wasted = false;
+		dice const then = d;
+		d = dice(seed + 78);
+		for(auto& b : rests)
+			raise(b);
+		d = then;
+		blocks.insert(blocks.end(), rests.begin(), rests.end());
 		for(int32_t i = 0; i < 230; ++i) { // farms, gone once the town gets there
 			frame f{turned({d.in(330.f, 3250.f), 0.f}, d.in(0.f, 2.f * pi)), d.in(0.f, pi)};
 			if(std::abs(f.at.x) > 3300.f || std::abs(f.at.y) > 3300.f || to_water(f.at) < 45.f || to_road(f.at) < 30.f || under_wall(f.at, 30.f) || reserved(f.at) || reserved(f(0.f, 20.f)))
@@ -1045,6 +1201,14 @@ struct builder {
 			for(int32_t k = 0; k < 4; ++k)
 				tree(f(d.in(-16.f, 16.f), d.in(18.f, 24.f)), float(always), gone);
 		}
+	}
+
+	void clear_posts() { // a house may have been squeezed in right beside a gate
+		std::erase_if(kept.posts, [&](place const& g) {
+			return std::any_of(heaps.begin(), heaps.end(), [&](heap const& h) {
+				return std::any_of(h.v.begin(), h.v.end(), [&](vertex const& q) { return length(h.middle + vec{float(q.at[0]) * .05f, float(q.at[2]) * -.05f} - vec{g.x, g.y}) < 1.5f; });
+			});
+		});
 	}
 
 	// ----- trees and walls -----
@@ -1065,7 +1229,8 @@ struct builder {
 			return;
 		float h = d.in(6.f, 13.f) * (s.soil == ground::arctic || s.soil == ground::dry || s.soil == ground::desert ? .7f : 1.f);
 		int16_t t[7] = {int16_t(p.x * 8.f), int16_t(p.y * 8.f), int16_t(h * 10.f), int16_t(h * d.in(2.8f, 4.2f)), int16_t(from), int16_t(to), under_wall(p, 2.f) ? int16_t(1) : int16_t(0)};
-		trees.insert(trees.end(), std::begin(t), std::end(t));
+		if(!wasted && !on_palace(p))
+			trees.insert(trees.end(), std::begin(t), std::end(t));
 	}
 
 	bool is_wild(vec p) const { // the same answer for the picture and for the trees
@@ -1200,7 +1365,9 @@ struct builder {
 				built.set(x, y, to_water(p) < 0.f ? water(p) : scaled(look.paving, 1.f + .05f * noise(p.x / 31.f, p.y / 31.f, seed + 61)));
 			});
 			rgb grass = blend(soil.wild_low, soil.wild_high, .55f);
-			for(auto const& b : blocks)
+			for(auto const& b : blocks) {
+				if(b.gone)
+					continue;
 				built.fill(without_streets(b.outline), [&](int32_t x, int32_t y, vec p) {
 					if(to_water(p) < 1.f)
 						return;
@@ -1209,6 +1376,7 @@ struct builder {
 					else if(b.as == use::houses && look.apart > .4f)
 						built.set(x, y, blend(look.paving, grass, .6f));
 				});
+			}
 			auto dry_land = [&](vec p) { return to_water(p) > 2.f; };
 			for(auto const& k : streets)
 				built.stroke(k.a, k.b, k.half, look.street, dry_land);
@@ -1234,6 +1402,8 @@ struct builder {
 			for(auto const& b : blocks)
 				reached(b.outline, b.year);
 			reached(square, 1740.f);
+			if(!kept.palace.empty())
+				reached(palace_ground(), 1740.f);
 		}
 		{
 			canvas wide(t.far_land, 1024, far_half);
@@ -1306,7 +1476,13 @@ town make(site const& s) {
 	for(auto const& c : b.cells)
 		b.divide(c, 0);
 	b.set_aside();
+	if(s.ruled_from) {
+		b.find_palace();
+		if(!b.kept.palace.empty())
+			b.make_way();
+	}
 	b.build();
+	b.clear_posts();
 	b.plant();
 	b.fortify();
 	town t;

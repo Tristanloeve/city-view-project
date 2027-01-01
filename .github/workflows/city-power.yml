@@ -1,6 +1,6 @@
 name: City power
 
-# Checks what each kind of government does to the building a country is ruled from, and draws Copenhagen's, without the game.
+# Checks what each kind of government does to the building a country is ruled from, and draws Copenhagen's, without the game. Does the same for the palaces of invented capitals.
 on:
   workflow_dispatch:
   push:
@@ -22,7 +22,7 @@ jobs:
         clang++ -std=c++20 -O1 -Wall -Wextra -fsanitize=address,undefined -I src/city -I /usr/include/GL tools/city_power/city_power_test.cpp src/city/city_seat.cpp src/city/city_life.cpp -o city_power_test
         ./city_power_test
     - name: Build
-      run: clang++ -std=c++20 -O2 -Wall -Wextra -I src/city -I /usr/include/GL tools/city_power/city_power.cpp src/city/city_gl.cpp src/city/city_life.cpp src/city/city_places.cpp src/city/city_seat.cpp -lglfw -lGLEW -lGL -o city_power
+      run: clang++ -std=c++20 -O2 -Wall -Wextra -I src/city -I /usr/include/GL tools/city_power/city_power.cpp src/city/city_gen.cpp src/city/city_gl.cpp src/city/city_life.cpp src/city/city_places.cpp src/city/city_seat.cpp -pthread -lglfw -lGLEW -lGL -o city_power
     - name: Draw
       run: |
         mkdir -p look flags
@@ -42,6 +42,7 @@ jobs:
         P
         export LIBGL_ALWAYS_SOFTWARE=1
         printf '%s\n' square front town late night | xvfb-run -a xargs -P 4 -I V ./city_power look assets/city 372 flags V
+        for m in 0 1 2 3 4 5 6; do for v in palace town other; do echo "look made $((m * 3 + 11)) $m flags $v"; done; done | xvfb-run -a xargs -P 4 -L 1 ./city_power
         python3 - <<'P'
         import glob, os
         from PIL import Image

@@ -9,6 +9,9 @@ namespace city_view {
 
 // Where it stands and how large it is, read from a city's places file. Everything but the first three numbers
 // is measured from the middle of the front: x out over the square, y to the left when looking out.
+// The tradition its builders follow, in the order of city_gen::style
+enum class manner : uint8_t { northern, southern, arab, east_asian, indian, african, new_world };
+
 struct seat {
 	struct wing {
 		float x0, y0, x1, y1, height;
@@ -17,6 +20,7 @@ struct seat {
 	std::vector<wing> wings;            // the first one has the front
 	glm::vec4 tower = glm::vec4(0.f);   // x, y, half its width and its full height
 	glm::vec4 square = glm::vec4(0.f);  // in front: nearest and farthest x, smallest and largest y
+	manner built = manner::northern;
 	glm::vec4 yard = glm::vec4(0.f);    // behind, in the same way; all zero where there is none
 
 	bool stands() const {
@@ -50,6 +54,9 @@ struct power {
 	flag_picture flag;
 	bool operator==(power const&) const = default;
 };
+
+// The palace of an invented town, on the ground city_gen keeps free for one
+seat town_palace(float x, float y, float turn, manner built);
 
 // What a government looks like, from the kind of flag the game's files give it and whether this town is the capital
 rule rule_of(std::string_view flag_type, bool capital);

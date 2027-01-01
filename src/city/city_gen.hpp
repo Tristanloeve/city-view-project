@@ -21,6 +21,7 @@ struct site {
 	float sea = 0.f; // where the sea lies: radians clockwise from north
 	bool river = false;
 	bool wide_river = false;
+	bool ruled_from = false; // room is made for a palace and its square
 };
 
 struct picture {
@@ -32,6 +33,9 @@ struct place { // metres east and north of the market, and a direction counter-c
 	float x = 0.f, y = 0.f, turn = 0.f;
 };
 
+// The ground a palace takes, measured from the foot of its front: out over the square, back behind it, and to each side
+constexpr float palace_square = 46.f, palace_back = 62.f, palace_side = 42.f;
+
 // Ground kept free for what the game puts in a town: works, railways, ships, camps and forts
 struct plan {
 	std::vector<place> works;     // nearest first
@@ -40,10 +44,12 @@ struct plan {
 	std::vector<place> navy, anchorage, blockade;
 	std::vector<place> bastions;  // on the wall, facing out
 	std::vector<place> outworks;  // in front of the wall, facing out
-	std::vector<place> fires;     // among the houses
+	std::vector<place> fires;     // among the houses, nearest first
+	std::vector<place> posts;     // open spots at the market and the gates, for guards
 	std::vector<place> friends, foes; // camping ground, nearest first
 	std::vector<std::vector<place>> rails; // from the station outwards
 	std::vector<place> lane;      // where ships sail by
+	std::vector<place> palace;    // the foot of its front, facing out over the square; none unless asked for
 	float wall_top = 0.f;
 	bool ramparts = false;        // earth rather than stone
 };

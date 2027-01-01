@@ -201,6 +201,17 @@ void tents(pile& p, uint32_t colour) { // one regiment: canvas in rows, a parade
 			p.block(box(x + s - .1f, -26.2f, x + s + .1f, -24.8f), 0.f, 1.4f, wood, wood);
 	}
 }
+void sentries(pile& p, uint32_t colour) { // a striped box, four men and a barrier, looking east
+	for(int32_t i = 0; i < 6; ++i)
+		p.walls(box(-.9f, -.9f, .9f, .9f), float(i) * .5f, float(i + 1) * .5f, i % 2 ? pale : colour);
+	p.loft(box(-1.2f, -1.2f, 1.2f, 1.2f), 3.f, around(0.f, 0.f, .08f, 4, -2.356f), 4.3f, slate);
+	p.quad({.92f, -.45f, 0.f}, {.92f, .45f, 0.f}, {.92f, .45f, 2.2f}, {.92f, -.45f, 2.2f}, iron);
+	for(auto q : {glm::vec2(1.8f, -1.6f), glm::vec2(1.8f, 1.6f), glm::vec2(-.4f, 2.8f), glm::vec2(-.4f, -2.8f)}) {
+		p.block(box(q.x - .25f, q.y - .3f, q.x + .25f, q.y + .3f), 0.f, 1.45f, colour, 0xd7a982);
+		p.block(box(q.x - .2f, q.y - .2f, q.x + .2f, q.y + .2f), 1.45f, 1.9f, 0x27221e, 0x27221e);
+		p.walls(around(q.x + .35f, q.y + .3f, .05f, 4), .6f, 2.4f, iron);
+	}
+}
 
 } // namespace
 
@@ -211,6 +222,13 @@ float city_reach(float people) { // as city_gen::reach_of, which this file doesn
 	return std::min(2160.f, std::sqrt(std::max(people, 0.f) / 12000.f / pi) * 1000.f) * 1.2f;
 }
 } // namespace
+
+float damage_of(aftermath const& a) {
+	float d = a.war_torn ? .65f : 0.f;
+	if(a.conquest >= 0.f) // half a year in ruins, and whole again after six
+		d = std::max(d, std::clamp((6.f - a.conquest) / 5.5f, 0.f, 1.f));
+	return d;
+}
 
 glm::vec4 life::track::at(float d) const {
 	d = std::clamp(d, 0.f, length());
@@ -247,7 +265,7 @@ void life::move_to(layout const& l) {
 	rails.clear();
 	station.clear();
 	sea_lane = track{};
-	camp = foe_camp = flag = seat_shown = -1;
+	camp = foe_camp = flag = guard = seat_shown = -1;
 }
 
 void life::make_models(renderer& gl) {
@@ -505,6 +523,14 @@ void life::settle(look& l, happenings const& h) const {
 	// snow lies from December into March
 	float m = h.month < 6.f ? h.month + 12.f : h.month; // 11 is December, 14 is March
 	l.snow = h.cold * std::clamp((m - 10.7f) / .7f, 0.f, 1.f) * std::clamp((14.6f - m) / .9f, 0.f, 1.f);
+
+	// ruins, where the fires were. They are cleared one after the other.
+	float damage = damage_of(h.past), town = here.sprawling ? city_reach(h.people) * .85f : 1e6f;
+	for(size_t i = 0; i < most_scars; ++i) {
+		l.scars[i] = glm::vec4(0.f);
+		if(i < here.fires.size() && glm::length(glm::vec2(here.fires[i].x, here.fires[i].y)) < town)
+			l.scars[i] = glm::vec4(here.fires[i].x, here.fires[i].y, 56.f + 18.f * chance(int32_t(i), 61), std::clamp(damage * 1.6f - .6f * float(i) / float(most_scars), 0.f, 1.f));
+	}
 }
 
 void life::update(renderer& gl, look& l, happenings const& h, float dt) {
@@ -521,6 +547,11 @@ void life::update(renderer& gl, look& l, happenings const& h, float dt) {
 	for(size_t i = 0; i < 4; ++i)
 		l.zones[i] += (goal.zones[i] - l.zones[i]) * ease;
 	l.snow += (goal.snow - l.snow) * ease;
+	for(size_t i = 0; i < most_scars; ++i) {
+		float was = l.scars[i].w, to = goal.scars[i].w;
+		l.scars[i] = goal.scars[i].z > 0.f ? goal.scars[i] : l.scars[i];
+		l.scars[i].w = std::abs(to - was) < .002f ? to : was + (to - was) * ease;
+	}
 
 	// works
 	size_t used = 0, at_yard = 0;
@@ -727,6 +758,42 @@ void life::update(renderer& gl, look& l, happenings const& h, float dt) {
 		gl.smoke.push_back(cloud(f.x - 13.f, f.y - 12.f, 7.f, 2.6f, 2.f));
 		gl.smoke.push_back(cloud(f.x + 3.f, f.y, 24.f, 4.6f, 1.f));
 		gl.smoke.push_back(cloud(f.x + 12.f, f.y - 7.f, 20.f, 3.2f, 1.f));
+	}
+
+	// after the war: ruins smoulder, then builders come
+	bool quiet = burning == 0;
+	int32_t sites = 0;
+	for(size_t i = 0; i < most_scars && i < here.fires.size(); ++i) {
+		auto const& s = l.scars[i];
+		if(s.z <= 0.f)
+			continue;
+		if(quiet && s.w > .97f && i % 2 == 0)
+			gl.smoke.push_back(cloud(s.x + 9.f, s.y - 6.f, 2.f, 1.5f, 1.f, .8f));
+		bool repairs = s.w > .05f && s.w < .97f, works = s.w <= .05f && h.past.handover >= 0.f && h.past.handover < 2.f && sites < 3;
+		if(quiet && (repairs || works)) {
+			put(scaffold, stand(s.x, s.y, 0.f, chance(int32_t(i), 17) * pi));
+			++sites;
+		}
+	}
+
+	// guards under foreign rule: fewer as the years pass. An old owner who came back only hoists the flag, for two years.
+	size_t posts = 0, flags = 0;
+	if(h.taken && !h.rebels)
+		posts = here.posts.size();
+	else if(!h.rebels && h.past.foreign)
+		posts = std::min(here.posts.size(), size_t(std::ceil(h.past.grip * float(here.posts.size()))));
+	flags = !h.rebels && !h.past.foreign && h.past.conquest >= 0.f && h.past.conquest < 2.f ? here.posts.size() : posts;
+	if(posts > 0 && (guard < 0 || guard_colour != h.colour)) {
+		guard_colour = h.colour;
+		pile p;
+		sentries(p, h.colour);
+		guard = gl.set_model(guard, p);
+	}
+	for(size_t i = 0; i < flags; ++i) {
+		auto const& q = here.posts[i];
+		if(i < posts)
+			put(guard, stand(q.x, q.y, 0.f, q.turn));
+		put(flag, stand(q.x - std::cos(q.turn) * 2.f, q.y - std::sin(q.turn) * 2.f, 0.f, .4f));
 	}
 }
 
