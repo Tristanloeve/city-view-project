@@ -132,8 +132,12 @@ Roads and a market come first, then streets that divide the land into blocks, th
 
 It takes about half a second and 20 to 60 MB while a town is opened. To check it without the game, or to write a town to disk:
 
-    c++ -std=c++20 -O2 -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp -o city_gen_test
+    clang++ -std=c++20 -O2 -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp -o city_gen_test
     city_gen_test check 1 60
+
+Use clang, as above. GCC 15 makes a different town, with churches and farms drawn out of shape.
+
+`tools/city_look/city_look.cpp` draws a town to a picture without the game, for instance three years after a conquest, and `city_past_test.cpp` checks the rules for it. Actions runs both on each push that changes how a town is made or drawn (`city-look.yml`), and keeps the pictures as `city-look`.
 
 ## Building
 

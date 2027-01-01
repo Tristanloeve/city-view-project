@@ -1080,6 +1080,14 @@ struct builder {
 		}
 	}
 
+	void clear_posts() { // a house may have been squeezed in right beside a gate
+		std::erase_if(kept.posts, [&](place const& g) {
+			return std::any_of(heaps.begin(), heaps.end(), [&](heap const& h) {
+				return std::any_of(h.v.begin(), h.v.end(), [&](vertex const& q) { return length(h.middle + vec{float(q.at[0]) * .05f, float(q.at[2]) * -.05f} - vec{g.x, g.y}) < 1.5f; });
+			});
+		});
+	}
+
 	// ----- trees and walls -----
 
 	bool reserved(vec p) const {
@@ -1340,6 +1348,7 @@ town make(site const& s) {
 		b.divide(c, 0);
 	b.set_aside();
 	b.build();
+	b.clear_posts();
 	b.plant();
 	b.fortify();
 	town t;

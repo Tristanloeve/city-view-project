@@ -85,7 +85,7 @@ report inspect(town const& t) {
 			if(q[1] < 0)
 				fail("a building goes underground");
 			for(auto const& g : t.places.posts)
-				if(std::hypot(parts[p].x + float(q[0]) * .05f - g.x, -parts[p].z - float(q[2]) * .05f - g.y) < 1.2f && r.wrong.empty() && std::printf("post %.1f %.1f corner %.1f %.1f life %d %d\n", g.x, g.y, parts[p].x + float(q[0]) * .05f, -parts[p].z - float(q[2]) * .05f, q[4], q[5]))
+				if(std::hypot(parts[p].x + float(q[0]) * .05f - g.x, -parts[p].z - float(q[2]) * .05f - g.y) < 1.2f)
 					fail("a house stands on a guard post");
 			if(q[4] >= q[5])
 				fail("a building is torn down before it is built");
