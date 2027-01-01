@@ -61,6 +61,12 @@ jobs:
         look/arab.ppm made 12 2 0 30000 0 1000 1
         look/asia_small.ppm made 13 3 1 3000 0 690 1
         look/night.ppm made 11 0 1 60000 0 420 3
+        look/winter_copenhagen_-1.ppm real assets/city 372 120000 -1 420 1 winter
+        look/winter_copenhagen_0.ppm real assets/city 372 120000 0 420 1 winter
+        look/winter_copenhagen_3.ppm real assets/city 372 120000 3 420 1 winter
+        look/winter_0.ppm made 11 0 1 60000 0 420 1 winter
+        look/winter_arab.ppm made 12 2 0 30000 0 420 1 winter
+        look/winter_night.ppm made 11 0 1 60000 0 420 3 winter
         look/size_200.ppm made 11 0 0 200000 -1 5200 1
         look/size_1000.ppm made 11 0 0 1000000 -1 5200 1
         look/size_2000.ppm made 11 0 0 2000000 -1 5200 1

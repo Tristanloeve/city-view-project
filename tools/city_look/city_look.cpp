@@ -1,6 +1,7 @@
 // Draws a town to a picture without the game, to see what a change does.
 //   city_look <out.ppm> made <seed> <style 0-6> <coast 0/1> <townspeople> <years since conquest, -1 for none> <distance> <hour 0-3>
 //   city_look <out.ppm> real <folder> <province> <townspeople> <years since conquest> <distance> <hour 0-3>
+// Add the word winter at the end for snow.
 // A real city's pictures must lie in the folder as <province>_land.rgba and so on: raw RGBA, with the size in <province>_land.size.
 // Build: c++ -std=c++20 -O2 -I src/city tools/city_look/city_look.cpp src/city/city_*.cpp (not city_scene.cpp) -lglfw -lGLEW -lGL
 #include "city_gen.hpp"
@@ -27,6 +28,8 @@ std::vector<spot> spots(std::vector<city_gen::place> const& l) {
 } // namespace
 
 int main(int argc, char** argv) {
+	bool winter = argc > 1 && std::string(argv[argc - 1]) == "winter";
+	argc -= winter;
 	if(argc != 10 && argc != 9) {
 		std::puts("see the top of city_look.cpp");
 		return 2;
@@ -105,6 +108,8 @@ int main(int argc, char** argv) {
 	}
 	now.fort = 1;
 	now.colour = 0x2f55a4;
+	if(winter)
+		now.month = 0.5f;
 	if(years >= 0.f) {
 		now.past.conquest = now.past.handover = years;
 		now.past.grip = std::max(0.f, 1.f - years / 20.f);
