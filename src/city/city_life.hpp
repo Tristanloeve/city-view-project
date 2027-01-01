@@ -91,6 +91,9 @@ float year_of(std::vector<glm::vec2> const& growth, float people); // growth mus
 class life {
 public:
 	void move_to(layout const& l); // another town: call after the renderer has been loaded anew
+	layout const& where() const {
+		return here;
+	}
 	void settle(look& l, happenings const& h) const; // skip the slow changes, for when the view opens
 	void update(renderer& gl, look& l, happenings const& h, float dt);
 

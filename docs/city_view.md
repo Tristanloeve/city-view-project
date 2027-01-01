@@ -9,6 +9,7 @@ Work happens on the branch `city-view`.
 - Copenhagen (province 372) has town files in `assets/city`. Every other province on land gets an invented town. Another real city only needs its own files there, no code: see "Files per province".
 - What the game does shows in every town, in the spirit of Rome: Total War. See "What the game changes" below.
 - Copenhagen has the prototype's 19 place names, each with a dark plate. N hides and shows them. Invented towns have no names.
+- Every town has sounds that follow its religion, size, works, harbour and wars. See "Sounds" below.
 - In the browser prototype but not here yet: street level.
 
 ## Code
@@ -20,6 +21,7 @@ Work happens on the branch `city-view`.
 - `src/city/city_gen.*` invents a town when there is no town file. It knows nothing about the game or the graphics, and returns the same bytes and pictures a baked town would have, plus a `plan` of the ground it kept free for what the game builds.
 - `src/city/city_size.hpp` says how far an invented town reaches for its number of townspeople.
 - `src/city/city_peoples.*` reads `assets/city/peoples.txt`, which says how each culture builds and where each religion worships. It knows nothing about the game.
+- `src/city/city_sound.*` decides what is heard (`listen`) and mixes it (`sounds`). It knows nothing about the game. `city_sound_scene.*` gives it the game's volume settings and its files.
 - Hooks: `game_scene.cpp` (`switch_scene`), `system_state.cpp` and `user_interactions.cpp` (mouse), `gui_province_window.cpp` (button), `assets/alice.gui`, `assets/alice.gfx`, `assets/localisation/en-US/alice.csv`.
 
 ## What the game changes
@@ -80,6 +82,32 @@ Build these tools with Clang: g++ 13 with `-O2` gives invented towns a church an
 `names_layer` in `city_scene.cpp` is the interface element that lies over the town. It asks `renderer::on_screen` where each spot is, and skips names outside the picture, nearer than 40 m or farther than 3 km, and names that would cover one earlier in the list. Houses in front don't hide a name. The text is laid out once, each time the view opens.
 
 An invented town gets names by filling in the same list. `city_gen` doesn't record where its landmarks are yet.
+
+## Sounds
+
+`listen` in `city_sound.cpp` turns the same `happenings`, `look`, `layout` and camera the picture is made from into volumes, so a real city needs nothing of its own. Every sound has a place in the town. It grows louder as the camera comes closer, and comes from the side it lies on.
+
+| Sound | When |
+| --- | --- |
+| church bells, call to prayer, gong, handbell | by the `faith` of the province's dominant religion in `peoples.txt`: `church`, `mosque`, `pagoda`, `temple`. None for `none`, and none while enemies or rebels are about |
+| market and carts | more with more townspeople, little at night, in a siege or a revolt |
+| birds | by day, away from winter and war |
+| waves, gulls, ship's bell | where there is a quay. Gulls by day |
+| ship's whistle | with steamers or steam warships in port. Neither bell nor whistle under blockade |
+| looms, hammers, saws, engines | textile mills, heavy industry and shipyards, timber, and the rest. Only with workers, half as loud at night |
+| train whistle | railroad 1 and up, not during a war here |
+| cannon and muskets | enemy regiments and sieges, from the enemy camp. Cannon now and then from a blockade, muskets from rebels |
+| fire | wherever `life::update` lights fires |
+| cheering, then bells | when enemies and rebels are gone while the view is open. The game isn't asked who won |
+| wind | from high up, and in snow |
+
+- The files are in `assets/city/sound`: MP3, one channel, 32 kHz, 64 kbit/s. `bed` sounds go round and round, and the code joins their ends. `cue` sounds come now and then. `parts` in `city_sound.cpp` ties a file to a sound, and a cue can have several files. A missing file is named in the console and is silent.
+- Sources and licences: `assets/city/sound/CREDITS.md`. Keep it with the files. `tools/city_sound/prepare.py` cuts the originals down and says which seconds are used.
+- Volume is the game's sound effects times its master volume, on the same scale as the game's own effects on Windows. The sounds stop when the game mutes itself because another window is in front. They also fall silent half a second after the last picture, whatever closed the view.
+- They don't go through `sound_win.cpp`, which plays one effect at a time. miniaudio, which the Linux version already used, opens the sound card, and our own code mixes.
+- The files are read the first time a town is opened with the sound on, and decoded on another thread. They then take about 35 MB of memory for as long as the game runs.
+
+Actions tries the rules and the mixing on each push that changes them (`city-sound.yml`), and keeps a few towns as `.wav` files to listen to (`city-sound`).
 
 ## Files per province, in `assets/city`
 

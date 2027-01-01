@@ -42,6 +42,8 @@ list(APPEND ALICE_CORE_SOURCES_LIST
 	"${PROJECT_SOURCE_DIR}/src/city/city_scene.cpp"
 	"${PROJECT_SOURCE_DIR}/src/city/city_gen.cpp"
 	"${PROJECT_SOURCE_DIR}/src/city/city_peoples.cpp"
+	"${PROJECT_SOURCE_DIR}/src/city/city_sound.cpp"
+	"${PROJECT_SOURCE_DIR}/src/city/city_sound_scene.cpp"
 	"${PROJECT_SOURCE_DIR}/src/graphics/stateless_render.cpp"
 	"${PROJECT_SOURCE_DIR}/src/lunasvg/graphics.cpp"
 	"${PROJECT_SOURCE_DIR}/src/lunasvg/lunasvg.cpp"
@@ -487,6 +489,7 @@ target_link_libraries(AliceCommon INTERFACE freetype)
 target_link_libraries(AliceCommon INTERFACE harfbuzz)
 target_link_libraries(AliceCommon INTERFACE glm)
 target_link_libraries(AliceCommon INTERFACE lib_luajit)
+target_link_libraries(AliceCommon INTERFACE miniaudio)
 if (WIN32)
 	target_link_libraries(AliceCommon INTERFACE ws2_32)
 	target_link_libraries(AliceCommon INTERFACE wsock32)
@@ -494,7 +497,6 @@ if (WIN32)
 else()
 	target_link_libraries(AliceCommon INTERFACE dependency_tbb)
 	target_link_libraries(AliceCommon INTERFACE glfw)
-	target_link_libraries(AliceCommon INTERFACE miniaudio)
 	target_link_libraries(AliceCommon INTERFACE dependency_icu)
 endif()
 target_include_directories(AliceCommon INTERFACE
