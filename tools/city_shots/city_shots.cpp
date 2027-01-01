@@ -88,7 +88,7 @@ int main(int argc, char** argv) {
 			std::puts(wrong.c_str());
 			return 1;
 		}
-		std::array<std::vector<char>, 5> raw;
+		static std::array<std::vector<char>, 5> raw;
 		std::array<picture, 5> p;
 		char const* kinds[] = {"_land", "_town", "_mask", "_far", "_zones"};
 		for(int32_t i = 0; i < 5; ++i) {
@@ -99,7 +99,7 @@ int main(int argc, char** argv) {
 				return 1;
 		}
 		auto file = bytes(base + ".city");
-		load = [&gl, file, raw, p] { return gl.load(file.data(), file.size(), p[0], p[1], p[2], p[3], p[4]); };
+		load = [&gl, file, p] { return gl.load(file.data(), file.size(), p[0], p[1], p[2], p[3], p[4]); };
 		town.year = year_of(places.growth, now.people);
 	} else {
 		city_gen::site s;

@@ -71,13 +71,14 @@ float hs(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453)
 float bx(vec2 f, vec2 a, vec2 b, vec2 s) { vec2 q = clamp((f - a) / s + .5, 0., 1.) * clamp((b - f) / s + .5, 0., 1.); return q.x * q.y; }
 uniform float built;
 // What roofs are laid with, told from their colour: tiles are red, slate is grey, copper is green and the rest is thatch or shingles
-vec3 roofed(vec3 c, vec3 q, vec3 at) {
+vec3 roofed(vec3 c, vec3 q, vec3 at, inout vec3 m) {
 	float worn = ns(at.xz * .35); vec2 aside = normalize(vec2(q.z, -q.x) + 1e-5); vec3 flat_top = c * (.9 + .18 * ns(at.xz * .7)), bare = c;
 	float along = dot(at.xz, aside), down = at.y / sqrt(max(1. - q.y * q.y, .01));
 	float round_ = smoothstep(.05, .3, length(fwidth(aside)) * length(at.xz) / max(length(fwidth(at)), 1e-5)); // domes and spires, where single tiles would fan out
 	float tile = smoothstep(1.7, 2.2, c.r / max(c.g, .001)), copper = step(c.r * 1.15, c.g), slate = (1. - tile) * (1. - copper) * step(c.r, c.b * 1.5), thatch = (1. - tile) * (1. - copper) * (1. - slate);
 	vec2 size = tile > .5 ? vec2(.3, .42) : vec2(.4, .3), g = vec2(along, down) / size; float row = floor(g.y); g.x += .5 * mod(row, 2.); vec2 s = fwidth(vec2(along, down) / size);
 	float near = 1. - smoothstep(.25, .7, max(s.x * .5, s.y)), one = mix(hs(vec2(floor(g.x), row)), .5, round_);
+	m = normalize(m + vec3(aside.x, 0., aside.y) * (q.y < .35 || q.y > .97 ? 0. : .5 * cos(6.2832 * g.x) * near * tile * (1. - round_))); // each tile is a small arch
 	float laid = (.74 + .34 * smoothstep(0., .55, fract(g.y))) * mix(.96 + .08 * one, .88 + .24 * one, tile);
 	c *= mix(1., mix(1., laid, mix(.7, 1., tile)), near * (tile + slate));
 	float seam = abs(fract(along / .8) - .5), sharp = fwidth(along / .8);
@@ -90,14 +91,20 @@ vec3 roofed(vec3 c, vec3 q, vec3 at) {
 // Plaster that has seen some winters, with a cornice under the eaves and a dark foot against the street
 vec3 walled(vec3 c, float along, float up, vec4 what) {
 	c *= .88 + .17 * ns(vec2(along * .8, up * .25)) + .07 * ns(vec2(along, up) * 3.);
-	if(what.y < .5 || what.y > 1.5 || what.w < 7.) return c;
-	float top = what.w * .5, e = max(fwidth(up), .02), ledge = smoothstep(top - 1. - e, top - .95 + e, up);
+	if(what.y < .5 || what.y > 1.5) return c;
+	float top = what.w * .5, e = max(fwidth(up), .02), storey = max(2., floor(what.x + .5) * .1);
+	c *= 1. - .38 * smoothstep(top - .55, top - .1, up); // under the edge of the roof
+	if(what.w < 13.) return c;
+	float from = up - storey * max(1., floor(up / storey + .5)), fine = 1. - smoothstep(.08, .3, e); // a band between the floors, with its shadow
+	c = mix(c, c * 1.18 + .025, fine * smoothstep(-.1 - e, -.1 + e, from) * (1. - smoothstep(.1 - e, .1 + e, from)));
+	c *= 1. - .35 * fine * smoothstep(-.28 - e, -.12, from) * (1. - smoothstep(-.12, -.1 + e, from));
+	float ledge = smoothstep(top - 1. - e, top - .95 + e, up);
 	c = mix(c, c * 1.25 + .04, ledge * .8) * (1. - .42 * smoothstep(top - 1.25 - e, top - 1.05, up) * (1. - ledge));
 	return mix(c, c * .4, (1. - smoothstep(.7, .78 + e, up)) * .75);
 }
 void main() {
 	vec3 m = normalize(n), q0 = normalize(flat_n), col = c; float glow = 0., glass = 0.;
-	if(built > .5) col = roofed(col, q0, local);
+	if(built > .5) col = roofed(col, q0, local, m);
 	if(abs(q0.y) < .35) {
 		if(built > .5) col = walled(col, dot(local.xz, normalize(vec2(q0.z, -q0.x) + 1e-5)), local.y, inf);
 		col *= mix(.66, 1., smoothstep(0., 7., local.y)); float st = floor(inf.y + .5);
@@ -106,17 +113,23 @@ void main() {
 			vec2 g = vec2(dot(local.xz, normalize(vec2(q0.z, -q0.x) + 1e-5)) / sp, local.y / sh), f = fract(g), s = max(fwidth(g), vec2(1e-4)), id = floor(g);
 			float on = step((id.y + .86) * sh, inf.w * .5), k = 1. - smoothstep(.3, .75, max(s.x, s.y));
 			vec2 a = st < 1.5 ? vec2(.28, .27) : vec2(.15, .25), b = st < 1.5 ? vec2(.72, .84) : vec2(.85, .82);
-			float fr = bx(f, a, b, s), pn = bx(f, a + vec2(.045, .035), b - vec2(.045, .035), s);
-			pn *= 1. - bx(f, vec2(.475, 0.), vec2(.525, 1.), s); pn *= 1. - bx(f, vec2(0., .61), vec2(1., .65), s);
+			float fr = bx(f, a, b, s), pn, deep = 0., shut = 0.; vec2 v = f;
+			if(built > .5) { // the window sits a hand inside the wall: look past the edge of the hole, and let the edge throw its shadow
+				vec3 side = normalize(vec3(q0.z, 0., -q0.x) + 1e-5), to = normalize(eye - w); float into = (st < 1.5 ? .2 : .32), sun = dot(sun_dir, q0);
+				v = f - vec2(dot(to, side), to.y) / max(dot(to, q0), .2) * into / vec2(sp, sh); deep = 1. - bx(v, a, b, s);
+				if(sun > .02) shut = 1. - bx(v + vec2(dot(sun_dir, side), sun_dir.y) / sun * into / vec2(sp, sh), a, b, s);
+			}
+			pn = bx(v, a + vec2(.045, .035), b - vec2(.045, .035), s); vec3 wall = col;
+			pn *= 1. - bx(v, vec2(.475, 0.), vec2(.525, 1.), s); pn *= 1. - bx(v, vec2(0., .61), vec2(1., .65), s);
 			if(st < 1.5 && built > .5) { // a sill under each window, its shadow, and now and then a door
 				float pick = hs(vec2(id.x * 3.7, floor(inf.z + .5) + 11.)), door = step(.84, pick) * step(id.y, .5) * step(0., local.y);
 				col = mix(col, col * .55, on * k * (1. - door) * bx(f, vec2(a.x - .03, a.y - .07), vec2(b.x + .03, a.y - .01), s));
 				col = mix(col, vec3(.62, .58, .5), on * k * (1. - door) * bx(f, vec2(a.x - .05, a.y - .035), vec2(b.x + .05, a.y), s));
-				col = mix(col, mix(vec3(.05, .09, .06), vec3(.13, .055, .03), step(.92, pick)), on * k * door * bx(f, vec2(a.x, 0.), b, s)); fr *= 1. - door; pn *= 1. - door;
+				col = mix(col, mix(vec3(.05, .09, .06), vec3(.13, .055, .03), step(.92, pick)), on * k * door * bx(f, vec2(a.x, 0.), b, s)); fr *= 1. - door; pn *= (1. - door) * fr;
 			}
 			glass = on * mix((b.x - a.x) * (b.y - a.y) * .25, pn, k);
 			float h = hs(id + floor(inf.z + .5)), area = (b.x - a.x) * (b.y - a.y); vec3 gl = mix(vec3(.045, .055, .065), vec3(.15, .18, .2), h * h);
-			col = mix(col, mix(vec3(.72, .69, .62), gl, pn), fr * on * k); col = mix(col, mix(col, gl, area * .55), on * (1. - k));
+			col = mix(col, mix(mix(vec3(.72, .69, .62), gl, pn) * (1. - .5 * shut), wall * .55, deep), fr * on * k); glass *= 1. - .7 * shut * k; col = mix(col, mix(col, gl, area * .55), on * (1. - k));
 			glow = on * mix(area * .3, pn * step(.5, h) * (.5 + .5 * fract(h * 7.)), k);
 		}
 	}

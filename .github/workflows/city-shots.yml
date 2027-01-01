@@ -44,7 +44,7 @@ jobs:
             xvfb-run -a ./shots_$v look/$1/$v "${@:2}" tools/city_shots/$2.txt > $v-$1.log 2>&1 || echo "FAILED" >> $v-$1.log &
           done
         done
-        wait; tail -n +1 *.log; ! grep -l FAILED *.log
+        wait; tail -n +1 *.log; if grep -l FAILED *.log; then exit 1; fi
         python3 - <<'P'
         import glob, os
         from PIL import Image
