@@ -1444,10 +1444,27 @@ alice_interested_in_alliance;(Only applies to AI nations) Mark that we're intere
 alice_merge_rally_point_why;Merge rally points are deprecated, rally points will now automatically merge
 alice_city_view_1;View the city
 alice_city_view_2;No town has been built for this province yet
-alice_city_view_3;Drag to float, right-drag to turn, scroll to zoom. Press 1 to 4 for the time of day, N to hide or show the place names and Escape to return.
+alice_city_view_3;Drag to float, right-drag to turn, scroll to zoom. Click a factory to learn more about it. Press 1 to 4 for the time of day, N to hide or show the place names and Escape to return.
 alice_city_name_hall;City Hall
 alice_city_name_lakes;The lakes
 alice_city_name_ramparts;Ramparts
+alice_city_card_hint;Click to learn more
+alice_city_card_open;At work
+alice_city_card_empty;Nobody works here
+alice_city_card_closed;Closed
+alice_city_card_extended;Being extended:
+alice_city_card_built;Being built:
+alice_city_card_level;Level
+alice_city_card_workers;Workers
+alice_city_card_of;$x$ of $y$
+alice_city_card_daily;$x$ a day
+alice_city_card_sold;Share that is sold
+alice_city_card_profit;Profit a day
+alice_city_card_uses;Needs a day
+alice_city_card_found;(can be bought)
+alice_city_card_makes;Will make
+alice_city_card_needs;Materials
+alice_city_card_delivered;Delivered
 alice_mvcap_1;Moves the capital to this province
 alice_mvcap_2;No ongoing crisis
 alice_mvcap_3;At peace

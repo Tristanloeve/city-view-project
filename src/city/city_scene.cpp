@@ -1,4 +1,5 @@
 #include "city_scene.hpp"
+#include "city_card.hpp"
 #include "city_life.hpp"
 #include "city_gen.hpp"
 #include "city_peoples.hpp"
@@ -362,6 +363,7 @@ happenings look_around(sys::state& state, dcon::province_id p) {
 		w.level = std::max(1, int32_t(std::lround(men > 0.f ? size / men : 1.f)));
 		w.busy = size > 0.f ? std::clamp(economy::factory_total_employment(state, f) / size, 0.f, 1.f) : 0.f;
 		w.progress = upgrade.is_under_construction ? std::clamp(upgrade.progress, 0.f, 1.f) : -1.f;
+		w.id = type.id.index();
 		h.works.push_back(w);
 		present.push_back(type);
 	}
@@ -377,6 +379,7 @@ happenings look_around(sys::state& state, dcon::province_id p) {
 		workshop w;
 		w.kind = trade_of(state.to_string_view(c.get_type().get_name()));
 		w.standing = false;
+		w.id = c.get_type().id.index();
 		w.progress = total > 0.f ? std::clamp(bought / total, 0.f, 1.f) : 0.f;
 		h.works.push_back(w);
 	}
@@ -511,6 +514,7 @@ void open(sys::state& state, dcon::province_id p) {
 	v.root->base_data.size.x = int16_t(state.x_size / state.user_settings.ui_scale);
 	v.root->base_data.size.y = int16_t(state.y_size / state.user_settings.ui_scale);
 	write_names(state);
+	show_cards(state, *v.root, v.gl, v.doings, p);
 	v.province = p;
 	v.aim = camera{};
 	v.now = camera{-400.f, -400.f, 3600.f, 1.1f, .5f};
@@ -539,6 +543,7 @@ void on_mouse_move(sys::state& state, int32_t x, int32_t y) {
 	float dx = float(x - v.mx), dy = float(y - v.my);
 	v.mx = x;
 	v.my = y;
+	card_mouse_move(state, x, y);
 	if(v.held[1] || v.held[2]) { // turn and tilt
 		v.aim.heading += dx * .005f;
 		v.aim.pitch += dy * .004f;
@@ -550,6 +555,8 @@ void on_mouse_move(sys::state& state, int32_t x, int32_t y) {
 }
 
 void on_button(sys::state& state, int32_t button, bool down, int32_t x, int32_t y) {
+	if(card_button(state, button, down, x, y))
+		return;
 	v.held[std::clamp(button, 0, 2)] = down;
 	v.mx = x;
 	v.my = y;
@@ -577,8 +584,10 @@ game_scene::scene_properties scene() {
 		.on_province_selected = game_scene::do_nothing,
 		.keycode_mapping = game_scene::replace_keycodes_identity,
 		.handle_hotkeys_key_down = [](sys::state& state, sys::virtual_key k, sys::key_modifiers) {
-			if(k == sys::virtual_key::ESCAPE)
-				close(state);
+			if(k == sys::virtual_key::ESCAPE) {
+				if(!hide_card(state))
+					close(state);
+			}
 			else if(k >= sys::virtual_key::NUM_1 && k <= sys::virtual_key::NUM_4)
 				v.town.hour = int32_t(k) - int32_t(sys::virtual_key::NUM_1);
 			else if(k == sys::virtual_key::N)

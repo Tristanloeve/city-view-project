@@ -6941,4 +6941,89 @@ guiTypes = {
 		Orientation = "UPPER_LEFT"
 		extends="diplomacy_country_facts"
     }
+
+	windowType = {
+		name = "alice_city_card"
+		position = { -330 60 }
+		size = { 310 410 }
+		moveable = 1
+		Orientation = "UPPER_RIGHT"
+
+		iconType = {
+			name = "background"
+			spriteType = "bg-310-410-border-gold-paper"
+			position = { 0 0 }
+			Orientation = "UPPER_LEFT"
+		}
+		instantTextBoxType = {
+			name = "place"
+			position = { 20 12 }
+			font = "vic_18_black"
+			borderSize = { 0 0 }
+			maxWidth = 240
+			maxHeight = 20
+			format = left
+		}
+		iconType = {
+			name = "title_plate"
+			spriteType = "bg-280-50-border-gold-paper"
+			position = { 15 35 }
+			Orientation = "UPPER_LEFT"
+		}
+		instantTextBoxType = {
+			name = "title"
+			position = { 25 49 }
+			font = "vic_22_black"
+			borderSize = { 0 0 }
+			maxWidth = 235
+			maxHeight = 24
+			format = centre
+		}
+		guiButtonType = {
+			name = "close_button"
+			position = { 270 4 }
+			quadTextureSprite = "GFX_main_close_button"
+			Orientation = "UPPER_LEFT"
+		}
+		iconType = {
+			name = "goods"
+			spriteType = "GFX_resources"
+			position = { 20 91 }
+			Orientation = "UPPER_LEFT"
+		}
+		instantTextBoxType = {
+			name = "state"
+			position = { 62 99 }
+			font = "vic_18_black"
+			borderSize = { 0 0 }
+			maxWidth = 230
+			maxHeight = 20
+			format = left
+		}
+	}
+	windowType = {
+		name = "alice_city_card_row"
+		position = { 20 132 }
+		size = { 270 20 }
+		moveable = 0
+
+		instantTextBoxType = {
+			name = "name"
+			position = { 0 0 }
+			font = "vic_18_black"
+			borderSize = { 0 0 }
+			maxWidth = 150
+			maxHeight = 20
+			format = left
+		}
+		instantTextBoxType = {
+			name = "value"
+			position = { 130 0 }
+			font = "vic_18_black"
+			borderSize = { 0 0 }
+			maxWidth = 140
+			maxHeight = 20
+			format = right
+		}
+	}
 }

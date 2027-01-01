@@ -85,6 +85,7 @@ public:
 	// Where a spot (x east, y north, z up) was in the last picture: x and y from 0 to 1 from the top left,
 	// z the distance to the camera. Nothing if it was outside the picture. Houses in front don't count.
 	std::optional<glm::vec3> on_screen(glm::vec3 spot) const;
+	glm::mat4 const& last_view() const { return seen; } // for finding out what lies under the mouse
 
 	// what the game has put here; refilled every frame
 	std::vector<thing> things;

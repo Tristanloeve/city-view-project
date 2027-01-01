@@ -9,6 +9,7 @@ Work happens on the branch `city-view`.
 - Copenhagen (province 372) has town files in `assets/city`. Every other province on land gets an invented town. Another real city only needs its own files there, no code: see "Files per province".
 - What the game does shows in every town, in the spirit of Rome: Total War. See "What the game changes" below.
 - Copenhagen has the prototype's 19 place names, each with a dark plate. N hides and shows them. Invented towns have no names.
+- A click on a factory opens a window about it. See "Clicking a building" below.
 - In the browser prototype but not here yet: street level.
 
 ## Code
@@ -17,6 +18,8 @@ Work happens on the branch `city-view`.
 - `src/city/city_life.*` turns a plain list of facts (`happenings`) into models and smoke for the renderer, and a `layout` says where they go in this particular town. It knows nothing about the game state either, so it can be tried outside the game.
 - `src/city/city_places.cpp` reads a real city's places file into such a `layout`.
 - `src/city/city_scene.*` connects it to the game: scene properties, input, and `look_around`, which reads the province into `happenings`. That only runs in `on_game_state_update` and when the view opens, never while drawing.
+- `src/city/city_pick.hpp` finds what lies under the mouse. It knows nothing about the game.
+- `src/city/city_card.*` is the window about a clicked building and the tooltip with its name.
 - `src/city/city_gen.*` invents a town when there is no town file. It knows nothing about the game or the graphics, and returns the same bytes and pictures a baked town would have, plus a `plan` of the ground it kept free for what the game builds.
 - `src/city/city_peoples.*` reads `assets/city/peoples.txt`, which says how each culture builds and where each religion worships. It knows nothing about the game.
 - Hooks: `game_scene.cpp` (`switch_scene`), `system_state.cpp` and `user_interactions.cpp` (mouse), `gui_province_window.cpp` (button), `assets/alice.gui`, `assets/alice.gfx`, `assets/localisation/en-US/alice.csv`.
@@ -54,6 +57,20 @@ A real city's layout is read from its places file, Copenhagen's from `372_places
 `names_layer` in `city_scene.cpp` is the interface element that lies over the town. It asks `renderer::on_screen` where each spot is, and skips names outside the picture, nearer than 40 m or farther than 3 km, and names that would cover one earlier in the list. Houses in front don't hide a name. The text is laid out once, each time the view opens.
 
 An invented town gets names by filling in the same list. `city_gen` doesn't record where its landmarks are yet.
+
+## Clicking a building
+
+Hold the mouse over a factory and a tooltip gives its name. Click it, and a window in the top right corner shows what the game knows: level, workers and room for them, output, the share that is sold, profit, and what it needs each day with the share of that it can buy. A building site shows what has been delivered. The window follows the game while it runs, can be dragged by its title, and the game's own long factory tooltip shows over it. A click on empty ground, the cross or Escape closes it. Escape once more leaves the town. Factories have no names of their own in the game, so the title is their type.
+
+- It is a click only if the mouse moved less than 6 pixels between down and up. Anything longer flies the camera, as before.
+- `life::update` lists what can be clicked in `life::targets`, each with the model it was drawn with and where, so it also holds on uneven ground. The ground between the buildings of a factory counts as part of it.
+- Houses are not in that list: a click on a house that hides a factory finds the factory behind it.
+- A target carries the index of the factory type. A province has at most one factory of each type, so that finds it again, also once a building site is finished.
+- The window is `alice_city_card` in `assets/alice.gui`, with pictures the game and Project Alice already have. Its texts are `alice_city_card_...` in `alice.csv`.
+
+To make something else clickable, such as the fort, the naval base or the railway: add a kind to `target` in `city_pick.hpp`, put a target in the list where `life::update` places the model, and fill in a `card` for it in `city_card.cpp`.
+
+`tools/city_clicks` checks that a click finds the right factory in invented towns and in every real city. Actions runs it on each push that changes one of them (`city-clicks.yml`). It doesn't check the window itself.
 
 ## Files per province, in `assets/city`
 
