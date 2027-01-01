@@ -1052,7 +1052,8 @@ struct builder {
 
 	void house(std::array<vec, 4> const& r, float deep_by, int32_t floors, float from, float to) {
 		vec c = between(r[0], r[2], .5f);
-		heap& h = heap_at(c);
+		bool in_the_way = std::any_of(r.begin(), r.end(), [&](vec p) { return on_palace(p); });
+		heap& h = in_the_way ? waste : heap_at(c);
 		h.life = {from <= float(always) ? always : as_year(from), to > float(last_year) ? never : as_year(to), wall_rule(c)};
 		uint32_t mark = d.next();
 		rgb wall = scaled(look.wall[size_t(d.pick(6))], d.in(.93f, 1.05f)), roof = scaled(look.roof[size_t(d.pick(4))], d.in(.92f, 1.06f));
