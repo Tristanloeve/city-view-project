@@ -4,7 +4,7 @@ name: City look
 on:
   workflow_dispatch:
   push:
-    paths: ['src/city/city_g*', 'src/city/city_life.*', 'tools/city_look/**', 'tools/city_gen/**', '.github/workflows/city-look.yml']
+    paths: ['src/city/city_g*', 'src/city/city_size.hpp', 'src/city/city_life.*', 'src/city/city_places.cpp', 'assets/city/*_lamps.txt', 'tools/city_look/**', 'tools/city_gen/**', '.github/workflows/city-look.yml']
 
 jobs:
   check:
@@ -61,6 +61,12 @@ jobs:
         look/arab.ppm made 12 2 0 30000 0 1000 1
         look/asia_small.ppm made 13 3 1 3000 0 690 1
         look/night.ppm made 11 0 1 60000 0 420 3
+        look/size_200.ppm made 11 0 0 200000 -1 5200 1
+        look/size_1000.ppm made 11 0 0 1000000 -1 5200 1
+        look/size_2000.ppm made 11 0 0 2000000 -1 5200 1
+        look/size_coast_200.ppm made 12 1 1 200000 -1 5200 1
+        look/size_coast_2000.ppm made 12 1 1 2000000 -1 5200 1
+        look/size_grid_2000.ppm made 12 6 0 2000000 -1 5200 1
         P
         export LIBGL_ALWAYS_SOFTWARE=1
         xvfb-run -a xargs -P 4 -L 1 ./city_look < pictures.txt
@@ -75,3 +81,26 @@ jobs:
       with:
         name: city-look
         path: look
+
+  lights:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        list: [street_lights, copenhagen_lights]
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        sparse-checkout: |
+          assets/city
+          src/city
+          tools
+          dependencies/stb
+    - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglew-dev libglm-dev libglfw3-dev libgl1-mesa-dri xvfb xauth
+    - run: clang++ -std=c++20 -O2 -Wall -Wextra -I src/city -I /usr/include/GL -isystem dependencies/stb tools/city_look/city_lights.cpp src/city/city_gl.cpp src/city/city_life.cpp src/city/city_places.cpp src/city/city_gen.cpp -pthread -lGLEW -lglfw -lGL -o city_lights
+    - run: mkdir pictures && xvfb-run -a ./city_lights assets/city pictures tools/city_look/${{ matrix.list }}.txt
+    - if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ matrix.list }}
+        path: pictures

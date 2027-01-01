@@ -269,7 +269,10 @@ bool load_town(sys::state& state, dcon::province_id p, int32_t id) {
 		auto pic = [](city_gen::picture const& i) { return picture{i.rgba.data(), i.size, i.size}; };
 		v.growth.clear();
 		static constexpr uint8_t nothing[4] = {0, 0, 0, 0}; // no land waits to be filled in here
-		if(!v.gl.load(t.file.data(), t.file.size(), pic(t.land), pic(t.built), pic(t.mask), pic(t.far_land), picture{nothing, 1, 1}))
+		std::vector<glm::vec2> lamps;
+		for(auto const& q : t.places.lamps)
+			lamps.emplace_back(q.x, q.y);
+		if(!v.gl.load(t.file.data(), t.file.size(), pic(t.land), pic(t.built), pic(t.mask), pic(t.far_land), picture{nothing, 1, 1}, lamps))
 			return false;
 		v.doings.move_to(layout_of(t.places));
 		name_places({}); // nobody has named anything here
@@ -292,10 +295,16 @@ bool load_town(sys::state& state, dcon::province_id p, int32_t id) {
 		state.console_log("City view: some files for province " + std::to_string(id) + " are missing from assets/city");
 		return false;
 	}
+	std::vector<glm::vec2> lamps;
+	if(auto lamp_file = town_file(state, id, "_lamps.txt")) { // a city can do without
+		auto text = simple_fs::view_contents(*lamp_file);
+		if(!read_lamps(std::string_view(text.data, text.file_size), lamps, wrong))
+			state.console_log("City view: " + std::to_string(id) + "_lamps.txt, " + wrong);
+	}
 	auto a = ogl::load_stb_image(*land), b = ogl::load_stb_image(*built), c = ogl::load_stb_image(*mask), d = ogl::load_stb_image(*far_land), e = ogl::load_stb_image(*zones);
 	auto pic = [](ogl::image const& i) { return picture{i.data, i.size_x, i.size_y}; };
 	auto content = simple_fs::view_contents(*town);
-	if(!a.data || !b.data || !c.data || !d.data || !e.data || !v.gl.load(content.data, content.file_size, pic(a), pic(b), pic(c), pic(d), pic(e)))
+	if(!a.data || !b.data || !c.data || !d.data || !e.data || !v.gl.load(content.data, content.file_size, pic(a), pic(b), pic(c), pic(d), pic(e), lamps))
 		return false;
 	v.growth = here.growth;
 	v.doings.move_to(here);
@@ -433,6 +442,16 @@ happenings look_around(sys::state& state, dcon::province_id p) {
 		state.world.for_each_factory_type([&](dcon::factory_type_id t) {
 			if(state.world.nation_get_active_building(owner, t) && has(state.to_string_view(state.world.factory_type_get_name(t)), {"steamer"}))
 				h.steam = .65f;
+		});
+	}
+	// Street lighting. These inventions have the same names in the base game, Divergences of Darkness and HPM,
+	// while the technology that gas light comes from differs.
+	if(owner) {
+		state.world.for_each_invention([&](dcon::invention_id i) {
+			auto name = state.to_string_view(state.world.invention_get_name(i));
+			bool* light = name == "gaslights" ? &h.gas_light : name == "edison_light_bulb" ? &h.light_bulbs : name == "electrical_lighting" ? &h.electric_light : nullptr;
+			if(light)
+				*light = state.world.nation_get_active_inventions(owner, i);
 		});
 	}
 	auto date = state.current_date.to_ymd(state.start_date);

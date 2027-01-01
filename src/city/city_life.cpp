@@ -1,4 +1,5 @@
 #include "city_life.hpp"
+#include "city_size.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -216,12 +217,6 @@ void sentries(pile& p, uint32_t colour) { // a striped box, four men and a barri
 } // namespace
 
 // ---------- lines to run along ----------
-
-namespace {
-float city_reach(float people) { // as city_gen::reach_of, which this file doesn't need to know
-	return std::min(2160.f, std::sqrt(std::max(people, 0.f) / 12000.f / pi) * 1000.f) * 1.2f;
-}
-} // namespace
 
 float damage_of(aftermath const& a) {
 	float d = a.war_torn ? .65f : 0.f;
@@ -522,12 +517,17 @@ void life::settle(look& l, happenings const& h) const {
 	l.zones[2] = h.port >= 2 || has_yard ? 1.f : 0.f;
 	l.zones[3] = industry >= 8 ? 1.f : 0.f;
 
+	// electric light needs no gasworks before it
+	l.electric = h.electric_light ? 1.f : 0.f;
+	l.gas = h.gas_light || h.electric_light ? 1.f : 0.f;
+	l.bulbs = h.light_bulbs || h.electric_light ? 1.f : 0.f;
+
 	// snow lies from December into March
 	float m = h.month < 6.f ? h.month + 12.f : h.month; // 11 is December, 14 is March
 	l.snow = h.cold * std::clamp((m - 10.7f) / .7f, 0.f, 1.f) * std::clamp((14.6f - m) / .9f, 0.f, 1.f);
 
 	// ruins, where the fires were. They are cleared one after the other.
-	float damage = damage_of(h.past), town = here.sprawling ? city_reach(h.people) * .85f : 1e6f;
+	float damage = damage_of(h.past), town = here.sprawling ? city_size::outskirts(h.people) * .85f : 1e6f;
 	for(size_t i = 0; i < most_scars; ++i) {
 		l.scars[i] = glm::vec4(0.f);
 		if(i < here.fires.size() && glm::length(glm::vec2(here.fires[i].x, here.fires[i].y)) < town)
@@ -549,7 +549,8 @@ void life::update(renderer& gl, look& l, happenings const& h, float dt) {
 	settle(goal, h);
 	for(size_t i = 0; i < 4; ++i)
 		l.zones[i] += (goal.zones[i] - l.zones[i]) * ease;
-	l.snow += (goal.snow - l.snow) * ease;
+	for(auto m : {&look::snow, &look::gas, &look::electric, &look::bulbs})
+		l.*m += (goal.*m - l.*m) * ease;
 	for(size_t i = 0; i < most_scars; ++i) {
 		float was = l.scars[i].w, to = goal.scars[i].w;
 		l.scars[i] = goal.scars[i].z > 0.f ? goal.scars[i] : l.scars[i];
@@ -720,7 +721,7 @@ void life::update(renderer& gl, look& l, happenings const& h, float dt) {
 		foe_camp = gl.set_model(foe_camp, p);
 	}
 	// regiments pitch their tents on the nearest free ground outside the town
-	float town = here.sprawling ? city_reach(h.people) : 0.f;
+	float town = here.sprawling ? city_size::outskirts(h.people) : 0.f;
 	auto encamp = [&](std::vector<spot> const& ground, int32_t regiments, int32_t model, bool firing) {
 		int32_t n = 0;
 		for(auto const& s : ground) {
