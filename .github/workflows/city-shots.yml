@@ -1,0 +1,58 @@
+name: City shots
+
+# Draws Copenhagen and some invented towns with the renderer as it is and as it was on city-view, without the game.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['src/city/city_gl.*', 'src/city/city_light.*', 'tools/city_shots/**', '.github/workflows/city-shots.yml']
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        sparse-checkout: |
+          assets/city
+          src/city
+          tools
+    - uses: actions/checkout@v4
+      with:
+        ref: city-view
+        path: before
+        sparse-checkout: src/city
+    - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglew-dev libglm-dev libglfw3-dev libgl1-mesa-dri xvfb python3-pil # clang, because the invented towns differ with other compilers
+    - name: Build
+      run: |
+        make() { clang++ -std=c++20 -O2 -Wall -Wextra $3 -I $2/src/city -I /usr/include/GL tools/city_shots/city_shots.cpp $(ls $2/src/city/city_{gen,gl,light,life,places}.cpp 2>/dev/null) -pthread -lglfw -lGLEW -lGL -o $1; }
+        make shots_now . "" &
+        make shots_before before "$(test -f before/src/city/city_light.cpp || echo -DBEFORE)"
+        wait; ls shots_now shots_before
+    - name: Draw
+      run: |
+        python3 - <<'P'
+        from PIL import Image
+        for k in ('land', 'town', 'mask', 'far', 'zones'):
+            i = Image.open(f'assets/city/372_{k}.png').convert('RGBA')
+            open(f'assets/city/372_{k}.rgba', 'wb').write(i.tobytes())
+            open(f'assets/city/372_{k}.size', 'w').write(f'{i.width} {i.height}')
+        P
+        export LIBGL_ALWAYS_SOFTWARE=1
+        for v in now before; do
+          for t in "copenhagen real assets/city 372 150000" "north made 11 0 1 60000" "south made 21 1 1 60000" "arab made 12 2 0 30000" "asia made 13 3 1 30000"; do
+            set -- $t; mkdir -p look/$1/$v;
+            xvfb-run -a ./shots_$v look/$1/$v "${@:2}" tools/city_shots/$2.txt > $v-$1.log 2>&1 || echo "FAILED" >> $v-$1.log &
+          done
+        done
+        wait; tail -n +1 *.log; if grep -l FAILED *.log; then exit 1; fi
+        python3 - <<'P'
+        import glob, os
+        from PIL import Image
+        for f in glob.glob('look/*/*/*.ppm'):
+            Image.open(f).save(f[:-3] + 'png'); os.remove(f)
+        P
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: city-shots
+        path: look

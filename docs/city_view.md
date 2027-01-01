@@ -14,6 +14,7 @@ Work happens on the branch `city-view`.
 ## Code
 
 - `src/city/city_gl.*` draws a town. It knows nothing about the game: it gets a town file, four pictures, a camera and a `look` (year, walls, time, hour).
+- `src/city/city_light.*` makes the finished picture out of the light `city_gl` has drawn: see "Light and surfaces".
 - `src/city/city_life.*` turns a plain list of facts (`happenings`) into models and smoke for the renderer, and a `layout` says where they go in this particular town. It knows nothing about the game state either, so it can be tried outside the game.
 - `src/city/city_places.cpp` reads a real city's places file into such a `layout`.
 - `src/city/city_scene.*` connects it to the game: scene properties, input, and `look_around`, which reads the province into `happenings`. That only runs in `on_game_state_update` and when the view opens, never while drawing.
@@ -194,6 +195,18 @@ It takes about half a second and 20 to 60 MB while a town is opened. To check it
 Use clang, as above. GCC 15 makes a different town, with churches and farms drawn out of shape.
 
 `tools/city_look/city_look.cpp` draws a town to a picture without the game, for instance three years after a conquest, and `city_past_test.cpp` checks the rules for it. Actions runs both on each push that changes how a town is made or drawn (`city-look.yml`), and keeps the pictures as `city-look`.
+
+## Light and surfaces
+
+The town is drawn into a picture that holds more light than a screen can show, with as many samples per pixel as the game's own. `darkroom::develop` then adds soft shade where surfaces meet (from the depth of the picture), glow around bright things, haze with distance, and the colours of film. B in the game switches this off, which is `look::fine`. Then the shaders draw straight to the screen with the same colours, and so they do if the graphics card can't make the framebuffers.
+
+So every fragment shader has to end in `finish` or `shown`, never in screen colours, and light that should glow may be brighter than 1.
+
+Roofs, walls, windows and cobbles get their detail in `town_fs` and `ground_fs`, for real and invented towns alike, so the town files hold nothing about it. What a roof is laid with is told from its colour: red is tiles, grey is slate, green is copper, the rest is thatch or shingles. `built` is 0 for what `city_life` puts in the town, which has none of this.
+
+Only the parts of the town and the groups of trees that can be seen are drawn, in the picture and in the shadow map each.
+
+`tools/city_shots` draws the same views with this branch and with `city-view`, without the game, and counts the triangles. Actions does so on each push that changes the renderer and keeps the pictures as `city-shots`.
 
 ## Building
 
