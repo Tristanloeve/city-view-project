@@ -1,7 +1,7 @@
 # Sounds of the towns
 
 Each recording was cut down to one channel and a short stretch by `tools/city_sound/prepare.py`, which also made some of them
-sound further away. Those are the only changes. The files named below are the ones it starts from.
+sound further away, and laid the market over itself four times so that no single voice stands out. Those are the only changes. The files named below are the ones it starts from.
 
 ## Creative Commons Attribution 4.0 (CC BY 4.0)
 

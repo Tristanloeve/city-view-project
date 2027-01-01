@@ -18,7 +18,7 @@ GOES_ON, ONCE = 'goes on', 'once'
 
 # name: original, from second, to second, kind, then what makes it sit further away: (highest tone, echo from 0 to 1)
 CUTS = {
-    'market': ('Le marche daligre.ogg', 5, 50, GOES_ON, (3000, .35)),
+    'market': ('Le marche daligre.ogg', 10, 56, GOES_ON, (3000, .35)),
     'birds': ('Birdsong mild sunny day.ogg', 1, 34, GOES_ON, (12000, 0)),
     'waves': ('WWS Smallwaves.ogg', 3, 38, GOES_ON, (9000, 0)),
     'looms': ('WWS Loom.ogg', 30, 55, GOES_ON, (7000, .15)),
@@ -36,11 +36,11 @@ CUTS = {
     'gulls_2': ('Gulls above the street at dawn.ogg', 20.5, 34, ONCE, (9000, .15)),
     'ship_bell': ('WWS IcebreakerKunashipsbell.ogg', 0, 7, ONCE, (8000, .2)),
     # on Commons this is WWS Steamwhistle.ogg, and Windows cannot keep that next to the locomotive's WWS SteamWhistle.ogg
-    'ship_whistle': ('WWS Steamwhistle of the Nixe.ogg', 0, 9, ONCE, (4000, .5)),
+    'ship_whistle': ('WWS Steamwhistle of the Nixe.ogg', 1, 6.8, ONCE, (4000, .5)),
     'train': ('WWS SteamWhistle.ogg', .6, 7.2, ONCE, (4000, .5)),
     'cannon': ('nri-cannon.mp3', 0, 2.7, ONCE, (1800, .7)),
     'muskets': ('nri-battlesounds.mp3', 0, 5.2, ONCE, (3000, .5)),
-    'cheer': ('WWS FootballAustriavs.Sweden.ogg', 10, 20, ONCE, (5000, .2)),
+    'cheer': ('WWS FootballAustriavs.Sweden.ogg', 196, 207, ONCE, (5000, .2)),
 }
 
 
@@ -82,9 +82,9 @@ def wind(seconds=28):
     return out
 
 
-def level(x, kind):
+def level(x, kind, loud=.17):
     if kind == GOES_ON:  # as loud as each other, and no single knock much louder than the rest
-        x = x / np.sqrt((x ** 2).mean()) * .17
+        x = x / np.sqrt((x ** 2).mean()) * loud
     else:
         x = x / np.abs(x).max() * 1.2
     return np.where(np.abs(x) > .5, np.sign(x) * (.5 + .4 * np.tanh((np.abs(x) - .5) / .4)), x)
@@ -97,7 +97,9 @@ def make(source, name):
     x, rate = read(os.path.join(source, file))
     x = x[int(start * rate):int(stop * rate)]
     x = resample_poly(x, RATE, rate) if rate != RATE else x
-    x = band(x, 45, high)
+    if name == 'market':  # four times the crowd, so that no single voice can be followed
+        x = sum(np.roll(x, len(x) * k // 4) for k in range(4))
+    x = band(x, 150 if name == 'fire' else 45, high)
     if much:
         whole = len(x)
         x = echo(x, much)
@@ -107,7 +109,7 @@ def make(source, name):
         a, b = int(.02 * RATE), int(min(3, len(x) / RATE / 4) * RATE)
         x[:a] *= np.linspace(0, 1, a)
         x[-b:] *= np.linspace(1, 0, b) ** 2
-    return level(x, kind)
+    return level(x, kind, .05) if name == 'fire' else level(x, kind)  # a fire is its crackles, so those may stand out
 
 
 if __name__ == '__main__':
