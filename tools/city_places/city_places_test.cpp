@@ -13,7 +13,8 @@ int main(int argc, char** argv) {
 	int bad = 0;
 	// files that must be turned down
 	for(auto text : {"", "works 1 2 3", "people 1 1800\nworks 1 2", "people 1 1800\nworks 1 2 x", "people 1 1800\nworks 1 2 3f", "people 1 1800\nquay 1 2 nan", "people 1 1800\nrail 1 2", "people 1 1800\nrail 1 2 1 2", "people 1 1800\nlane 1 2 3",
-		"people 1 1800\nlane 1 2 3 4\nlane 1 2 3 4", "people 2 1800\npeople 1 1801", "people 1 1800\nmills 1", "people 1 1800\nwall_top", "people 1 1800\nharbour 1 2 3", "people 1 1800\nname 1 2 3 0 always", "people 1 1800\nname 1 2 3 0 sometimes Tower", "people 1 1800\nname 1 2 3 Tower Hill Gate"}) {
+		"people 1 1800\nlane 1 2 3 4\nlane 1 2 3 4", "people 2 1800\npeople 1 1801", "people 1 1800\nmills 1", "people 1 1800\nwall_top", "people 1 1800\nharbour 1 2 3", "people 1 1800\nname 1 2 3 0 always", "people 1 1800\nname 1 2 3 0 sometimes Tower", "people 1 1800\nname 1 2 3 Tower Hill Gate",
+		"people 1 1800\nseat 1 2 3", "people 1 1800\nseat_wing -9 -9 0 9 20", "people 1 1800\nseat 1 2 3\nseat_wing 0 -9 -9 9 20", "people 1 1800\nseat_square 5 1 0 9", "people 1 1800\nseat_tower 0 0 8 10", "people 1 1800\nleave_out 1906 1 2 3 4", "people 1 1800\nalways_there 1 2 3 4 5 6"}) {
 		layout l;
 		std::string wrong;
 		if(read_places(text, l, wrong)) {
@@ -67,6 +68,8 @@ int main(int argc, char** argv) {
 		for(auto const& r : l.rails)
 			points("rails", r);
 		points("lane", l.lane);
+		if(l.rulers.stands())
+			std::printf("seat %.9g %.9g %.9g with %zu wings, %zu changes to the town file\n", l.rulers.x, l.rulers.y, l.rulers.turn, l.rulers.wings.size(), l.changes.size());
 		for(auto const& t : l.names)
 			std::printf("name %.9g %.9g %.9g %.9g %d [%s]\n", t.x, t.y, t.z, t.from, int(t.walls), t.text.c_str());
 	}

@@ -118,7 +118,7 @@ void red_flag(pile& p, float x, float y, float z, float high, float wide) {
 	}
 }
 // A long banner hanging down a wall that faces along dx, dy
-void banner(pile& p, float x, float y, float top, float bottom, float wide, glm::vec2 out, uint32_t edge, uint32_t middle, uint32_t ringed) {
+void banner(pile& p, float x, float y, float top, float bottom, float wide, glm::vec2 out, uint32_t edge, uint32_t middle, bool marked) {
 	glm::vec2 side(-out.y, out.x);
 	auto strip = [&](float a, float b, float lift, float z0, float z1, uint32_t c) {
 		auto q = [&](float s) { return glm::vec2(x, y) + side * s + out * lift; };
@@ -127,14 +127,11 @@ void banner(pile& p, float x, float y, float top, float bottom, float wide, glm:
 	strip(-wide * .5f, wide * .5f, .35f, bottom, top, edge);
 	strip(-wide * .32f, wide * .32f, .45f, bottom + .6f, top - .4f, middle);
 	strip(-wide * .6f, wide * .6f, .5f, top - .2f, top + .3f, gold);
-	if(ringed) { // a plain ring, the mark of no real party
-		float z = top - wide * .95f, r = wide * .24f;
-		for(int32_t i = 0; i < 12; ++i) {
-			float a = float(i) / 6.f * pi, b = float(i + 1) / 6.f * pi;
-			auto q = [&](float t, float k) { return glm::vec3(glm::vec2(x, y) + side * std::cos(t) * r * k + out * .6f, z + std::sin(t) * r * k); };
-			p.quad(q(a, .68f), q(b, .68f), q(b, 1.f), q(a, 1.f), ringed);
+	if(marked) // three plain bars, the mark of no real party
+		for(int32_t i = 0; i < 3; ++i) {
+			float z = bottom + wide * (.9f - .22f * float(i));
+			strip(-wide * .32f, wide * .32f, .55f, z, z + wide * .1f, gold);
 		}
-	}
 }
 
 // ---------- what sits on top ----------
@@ -227,7 +224,7 @@ void tower(pile& p, seat const& s, power const& w, dress const& d) {
 		for(int32_t i = 0; i < 4; ++i) {
 			float a = float(i) * pi * .5f;
 			glm::vec2 out(std::cos(a), std::sin(a));
-			banner(p, x + out.x * (half + .9f), y + out.y * (half + .9f), shaft - 1.f, shaft * .5f, half * .95f, out, 0x17171a, w.colour, 0xe9e4d6);
+			banner(p, x + out.x * (half + .9f), y + out.y * (half + .9f), shaft - 1.f, shaft * .5f, half * .95f, out, 0x17171a, w.colour, true);
 		}
 		flagpole(p, x, y, shaft + 7.f, high - shaft - 7.f, 11.f * k, w);
 		return;
@@ -253,7 +250,7 @@ void tower(pile& p, seat const& s, power const& w, dress const& d) {
 		for(int32_t i = 0; i < 4; ++i) {
 			float a = float(i) * pi * .5f;
 			glm::vec2 out(std::cos(a), std::sin(a));
-			banner(p, x + out.x * (half + .2f), y + out.y * (half + .2f), shaft - 1.5f, shaft * .67f, half * .9f, out, red, red, 0);
+			banner(p, x + out.x * (half + .2f), y + out.y * (half + .2f), shaft - 1.5f, shaft * .67f, half * .9f, out, red, red, false);
 		}
 		return;
 	}
@@ -315,6 +312,13 @@ void front(pile& p, seat const& s, power const& w, dress const& d) {
 	auto const& f = s.wings[0];
 	float x = f.x1, h = f.height, mid = (f.y0 + f.y1) * .5f, half = std::min(14.f, (f.y1 - f.y0) * .16f);
 	constexpr float bay = 6.9f; // three windows
+	auto face = [&](float y) { // wings at the ends may stand further out
+		float most = x;
+		for(auto const& q : s.wings)
+			if(y > q.y0 && y < q.y1)
+				most = std::max(most, q.x1);
+		return most;
+	};
 	if(w.by == rule::fascist) { // one row of square pillars from end to end
 		for(float y = f.y0 + 2.f; y <= f.y1 - 1.9f; y += (f.y1 - f.y0 - 4.f) / std::floor((f.y1 - f.y0) / 5.8f))
 			p.block(box(x + 2.4f, y - 1.1f, x + 4.6f, y + 1.1f), 0.f, h - 1.f, d.trim, d.trim);
@@ -323,13 +327,13 @@ void front(pile& p, seat const& s, power const& w, dress const& d) {
 		int32_t n = 7;
 		for(int32_t i = 0; i < n; ++i) {
 			float y = f.y0 + (float(i) + .5f) / float(n) * (f.y1 - f.y0);
-			banner(p, x + 5.4f, y, h + 3.6f, 4.f, i == n / 2 ? 7.5f : 5.2f, {1.f, 0.f}, 0x17171a, w.colour, 0xe9e4d6);
+			banner(p, x + 5.4f, y, h + 3.6f, 4.f, i == n / 2 ? 7.5f : 5.2f, {1.f, 0.f}, 0x17171a, w.colour, true);
 		}
 		return;
 	}
 	for(float y = std::ceil(f.y0 / bay) * bay; y < f.y1; y += bay)
 		if(std::abs(y - mid) > half + 1.f)
-			p.block(box(x, y - .55f, x + .6f, y + .55f), 5.f, h - 1.2f, d.trim, d.trim);
+			p.block(box(face(y), y - .55f, face(y) + .6f, y + .55f), 5.f, h - 1.2f, d.trim, d.trim);
 	// steps, columns and a gable in the middle
 	float out = 5.5f;
 	for(int32_t i = 0; i < 4; ++i)
@@ -357,13 +361,15 @@ void front(pile& p, seat const& s, power const& w, dress const& d) {
 			p.loft(around(x - .1f, y, 1.2f, 8), h + 1.6f, around(x - .1f, y, .1f, 8), h + 4.8f, gold);
 		}
 	} else if(w.by == rule::communist) {
-		float room = (f.y1 - f.y0) * .5f - half - 3.f, wide = std::min(13.f, room * .42f), high = std::min(13.f, h * .58f);
+		float room = (f.y1 - f.y0) * .5f - half - 3.f, wide = std::min(14.f, room * .42f), high = std::min(14.f, h * .6f);
 		for(int32_t i = 0; i < 2; ++i)
-			for(float e : {-1.f, 1.f})
-				relief(p, x + .1f, mid + e * (half + 3.f + room * (.27f + .5f * float(i))), 5.5f, wide, high, i + (e > 0.f));
+			for(float e : {-1.f, 1.f}) {
+				float y = mid + e * (half + 3.f + room * (.25f + .5f * float(i)));
+				relief(p, face(y) + .1f, y, 5.f, wide, high, i + (e > 0.f));
+			}
 		p.block(box(x + out + .5f, mid - half, x + out + .9f, mid + half), h - 1.f, h + 1.f, red, red);
 		for(float y : {-.5f, -.17f, .17f, .5f})
-			banner(p, x + out - .2f, mid + y * 2.f * (half - 4.f), h - 2.f, 9.f, 2.6f, {1.f, 0.f}, red, red, 0);
+			banner(p, x + out - .2f, mid + y * 2.f * (half - 4.f), h - 2.f, 9.f, 2.6f, {1.f, 0.f}, red, red, false);
 	}
 }
 
@@ -373,7 +379,7 @@ void square(pile& p, seat const& s, power const& w, dress const& d) {
 		return;
 	float mid = (q.z + q.w) * .5f, wide = q.w - q.z;
 	uint32_t ground = w.by == rule::fascist ? 0xbcb9b0 : w.by == rule::crown ? 0xc2ae85 : w.by == rule::communist ? 0xb39a86 : 0xbdb3a0;
-	p.block(box(q.x, q.z, q.y, q.w), 0.f, .15f, 0x8d8069, ground);
+	p.block(box(q.x, q.z, q.y, q.w), 0.f, .15f, ground, ground);
 	if(w.by != rule::elsewhere) { // lines in the paving
 		int32_t n = w.by == rule::fascist ? 12 : 6;
 		for(int32_t i = 0; i <= n; ++i) {
@@ -457,8 +463,8 @@ void square(pile& p, seat const& s, power const& w, dress const& d) {
 				float x = q.x + 9.f + float(i) * (q.y - q.x - 12.f) * .5f;
 				p.walls(around(x, e, .3f, 6), 0.f, 21.f, 0xd8d4c8);
 				p.block(around(x, e, .8f, 6), 21.f, 22.f, gold, gold);
-				banner(p, x, e, 20.f, 5.f, 4.2f, {1.f, 0.f}, 0x17171a, w.colour, 0xe9e4d6);
-				banner(p, x, e, 20.f, 5.f, 4.2f, {-1.f, 0.f}, 0x17171a, w.colour, 0xe9e4d6);
+				banner(p, x, e, 20.f, 5.f, 4.2f, {1.f, 0.f}, 0x17171a, w.colour, true);
+				banner(p, x, e, 20.f, 5.f, 4.2f, {-1.f, 0.f}, 0x17171a, w.colour, true);
 			}
 		if(yard)
 			for(int32_t i = 0; i < 14; ++i)
@@ -477,7 +483,7 @@ void square(pile& p, seat const& s, power const& w, dress const& d) {
 		for(int32_t i = 0; i < 9; ++i)
 			red_flag(p, glm::mix(q.x + 10.f, q.y, .5f) + float(i % 3) * 4.5f, q.z + 6.f + float(i) * (wide - 14.f) / 8.f, 0.f, 9.f, 5.f);
 		for(int32_t i = 0; i < 4; ++i)
-			red_flag(p, x + 1.f, mid + (i < 2 ? -1.f : 1.f) * (21.f + float(i % 2) * 7.f), 0.f, 16.f, 8.f);
+			red_flag(p, x + 1.f, mid + (i < 2 ? -1.f : 1.f) * (20.f + float(i % 2) * (wide * .5f - 21.f)) - 2.f, 0.f, 11.f, 5.f);
 		if(yard)
 			for(int32_t i = 0; i < 8; ++i)
 				red_flag(p, yard_x, yard_mid + (float(i) - 3.5f) * yard_wide * .1f, 0.f, 13.f, 7.f);
@@ -533,7 +539,7 @@ pile seat_model(seat const& s, power const& given) {
 			p.block(wider(.3f), h, h + 2.2f, d.wall, d.roof);
 		} else { // a steep slope and then a shallow one
 			float in = std::min(4.f, low * .4f), last = low * .96f;
-			p.loft(wider(.6f), h, wider(-in), h + 5.f, d.roof);
+			p.loft(wider(1.f), h, wider(-in), h + 5.f, d.roof);
 			p.loft(wider(-in), h + 5.f, wider(-last), h + 7.5f, d.roof);
 			p.lid(wider(-last), h + 7.5f, d.roof);
 		}
