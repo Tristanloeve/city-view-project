@@ -76,7 +76,7 @@ vec3 roofed(vec3 c, vec3 q, vec3 at, inout vec3 m) {
 	float along = dot(at.xz, aside), down = at.y / sqrt(max(1. - q.y * q.y, .01));
 	float round_ = smoothstep(.05, .3, length(fwidth(aside)) * length(at.xz) / max(length(fwidth(at)), 1e-5)); // domes and spires, where single tiles would fan out
 	float tile = smoothstep(1.7, 2.2, c.r / max(c.g, .001)), copper = step(c.r * 1.15, c.g), slate = (1. - tile) * (1. - copper) * step(c.r, c.b * 1.5), thatch = (1. - tile) * (1. - copper) * (1. - slate);
-	vec2 size = tile > .5 ? vec2(.3, .42) : vec2(.4, .3), g = vec2(along, down) / size; float row = floor(g.y); g.x += .5 * mod(row, 2.); vec2 s = fwidth(vec2(along, down) / size);
+	vec2 size = tile > .5 ? vec2(.3, .42) : vec2(.4, .3), g = vec2(along, down) / size; float row = floor(g.y); g.x += tile > .5 ? 0. : .5 * mod(row, 2.); vec2 s = fwidth(vec2(along, down) / size);
 	float near = 1. - smoothstep(.25, .7, max(s.x * .5, s.y)), one = mix(hs(vec2(floor(g.x), row)), .5, round_);
 	m = normalize(m + vec3(aside.x, 0., aside.y) * (q.y < .35 || q.y > .97 ? 0. : .5 * cos(6.2832 * g.x) * near * tile * (1. - round_))); // each tile is a small arch
 	float laid = (.74 + .34 * smoothstep(0., .55, fract(g.y))) * mix(.96 + .08 * one, .88 + .24 * one, tile);
@@ -137,7 +137,7 @@ void main() {
 	col = whiten(col, m, w, 1.);
 	vec3 look = normalize(w - eye), back = reflect(look, m); float face = .05 + .8 * pow(1. - max(-dot(look, m), 0.), 4.);
 	vec3 mirrored = glass * (1. - .5 * night) * (mix(sky_low, sky_top, clamp(back.y * 1.4, 0., 1.)) * face + sun_col / 3. * pow(max(dot(back, sun_dir), 0.), 40.) * 2.2);
-	o = finish(lit(col, m, w) + vec3(1., .58, .2) * glow * night * 1.5 + mirrored, w);
+	o = finish(lit(col, m, w) + vec3(1., .58, .2) * glow * night * 2. + mirrored, w);
 }
 )";
 char const* const tree_vs = R"(
@@ -225,7 +225,7 @@ char const* const smoke_fs = R"(
 in vec2 uv; in vec3 w; in vec3 tone; flat in int what; out vec4 o;
 void main() {
 	float d = length(uv), k = smoothstep(1., .15, d + (ns(uv * 2.3 + tone.z * 90.) - .5) * .5); if(k * tone.x < .004) discard;
-	if(what == 2) { o = shown(mix(vec3(1., .15, .007), vec3(1., .71, .17), k * (1. - tone.y)) * 1.8); o.a = k * tone.x; return; }
+	if(what == 2) { o = shown(mix(vec3(1., .27, .02), vec3(1., .71, .17), k * (1. - tone.y)) * 1.8); o.a = k * tone.x; return; }
 	vec3 c = what == 1 ? mix(vec3(.035, .032, .03), sky_low * .7, .18 + .4 * tone.y) : mix(vec3(.3, .29, .28), sky_low, .5 + .4 * tone.y); c *= 1. - night * .6; o = finish(c, w); o.a = k * tone.x * (what == 1 ? .8 : .62);
 }
 )";
@@ -407,7 +407,7 @@ void renderer::draw(int32_t width, int32_t height, camera const& c, look const& 
 		glBindVertexArray(smoke_vao); glBindBuffer(GL_ARRAY_BUFFER, smoke_vbo); glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(smoke.size() * sizeof(puff)), smoke.data(), GL_STREAM_DRAW); glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE); glDepthMask(GL_FALSE);
 		glDrawArraysInstanced(GL_TRIANGLES, 0, 6, GLsizei(smoke.size() * 16)); glDepthMask(GL_TRUE); glDisable(GL_BLEND); glBlendFuncSeparate(GLenum(sr), GLenum(dr), GLenum(sa), GLenum(da)); glBindBuffer(GL_ARRAY_BUFFER, 0);
 	}
-	if(!straight) dark.develop(screen, view, vp, eye, daylight{sky.dir, sky.sun * sky.sun_i / 3.f, sky.top, sky.low, sky.night});
+	if(!straight) dark.develop(screen, view, vp, eye, daylight{sky.dir, sky.sun * sky.sun_i / 3.f, sky.top, sky.low, sky.night, fog_near, fog_far});
 
 	for(int i = 0; i < 6; ++i) { glActiveTexture(GLenum(GL_TEXTURE0 + i)); glBindTexture(GL_TEXTURE_2D, 0); } glActiveTexture(GLenum(active)); glBindVertexArray(0); glUseProgram(0); glDepthFunc(GLenum(func)); glClear(GL_DEPTH_BUFFER_BIT);
 	if(!had_depth) glDisable(GL_DEPTH_TEST); if(had_cull) glEnable(GL_CULL_FACE); if(had_blend) glEnable(GL_BLEND);

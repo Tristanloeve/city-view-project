@@ -14,7 +14,7 @@ extern char const* const film_fn;
 
 struct daylight {
 	glm::vec3 sun_dir, sun, sky_top, sky_low; // sun and sky as light, not as screen colours
-	float night = 0.f;
+	float night = 0.f, fog_near = 1000.f, fog_far = 9000.f;
 };
 
 class darkroom {

@@ -7,7 +7,7 @@ namespace city_view {
 char const* const film_fn = R"(
 vec3 curve(vec3 x) { return clamp(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14), 0., 1.); }
 vec3 film(vec3 c, float dark) {
-	float l = dot(c, vec3(.2126, .7152, .0722)), expo = mix(.86, 1.25, smoothstep(.55, 1., dark));
+	float l = dot(c, vec3(.2126, .7152, .0722)), expo = mix(1.06, 1.3, smoothstep(.55, 1., dark));
 	c = mix(vec3(l), c, mix(1.06, .98, dark)) * expo; c = max(c * mix(vec3(.96, .99, 1.05), vec3(1.01, 1., .99), smoothstep(.02, .5, l * expo)), vec3(0.));
 	float most = max(c.r, max(c.g, c.b)) + 1e-6; c = mix(curve(c), c / most * curve(vec3(most)), .8); // mostly by its brightest colour, or red tiles turn orange
 	c = mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c));
@@ -49,18 +49,19 @@ void main() {
 }
 )";
 char const* const bright_fs = R"(
-in vec2 uv; out vec4 o; uniform sampler2D from;
-void main() { vec3 c = min(texture(from, uv).rgb, vec3(6.)); o = vec4(c * smoothstep(1.1, 2.2, max(c.r, max(c.g, c.b))), 1.); }
+in vec2 uv; out vec4 o; uniform sampler2D from; uniform float night;
+void main() { vec3 c = min(texture(from, uv).rgb, vec3(6.)); o = vec4(c * smoothstep(mix(1.1, .3, night), mix(2.2, .9, night), max(c.r, max(c.g, c.b))), 1.); }
 )";
 char const* const last_fs = R"(
 in vec2 uv; out vec4 o;
-uniform sampler2D from, depth, shade, glow, wide; uniform mat4 inv; uniform vec3 eye, sun_dir, sun, sky_top, sky_low; uniform float night;
+uniform sampler2D from, depth, shade, glow, wide; uniform mat4 inv; uniform vec3 eye, sun_dir, sun, sky_top, sky_low; uniform float night, fog_near, fog_far;
 void main() {
-	vec3 c = texture(from, uv).rgb * mix(1., texture(shade, uv).r, .9); float z = texture(depth, uv).r;
-	vec4 p = inv * vec4(vec3(uv, z) * 2. - 1., 1.); vec3 w = p.xyz / p.w, d = w - eye; float far = length(d); d /= far;
-	float towards = pow(max(dot(d, sun_dir), 0.), 6.), haze = z < .99995 ? 1. - exp(-far * .00005 * (.35 + .65 * exp(-max(w.y, 0.) / 60.))) : 0.;
+	vec3 c = texture(from, uv).rgb; float z = texture(depth, uv).r;
+	vec4 p = inv * vec4(vec3(uv, z) * 2. - 1., 1.); vec3 w = p.xyz / p.w, d = w - eye; float far = length(d); d /= far; float clear = 1. - smoothstep(fog_near, fog_far, far); // beyond the fog there is only sky
+	c *= mix(1., texture(shade, uv).r, .9 * clear * (1. - smoothstep(3000., 5500., far)));
+	float towards = pow(max(dot(d, sun_dir), 0.), 6.), haze = clear * (1. - exp(-far * .00005 * (.35 + .65 * exp(-max(w.y, 0.) / 60.))));
 	c = mix(c, mix(mix(sky_low, sky_top, .3), sky_low * .8 + sun * .55, towards), haze * .7);
-	c += (texture(glow, uv).rgb * .55 + texture(wide, uv).rgb * .6) * .5 + sun * towards * .05 * (1. - night);
+	c += (texture(glow, uv).rgb * .55 + texture(wide, uv).rgb * .6) * mix(.5, .9, night) + sun * towards * .05 * (1. - night);
 	c = film(c, night); vec2 e = uv - .5; c *= 1. - .3 * dot(e, e); // and a grain too fine to see, or the sky gets stripes
 	o = vec4(c + (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255., 1.);
 }
@@ -220,6 +221,7 @@ void darkroom::develop(GLuint target, glm::mat4 const& view, glm::mat4 const& vp
 	blur(shade, shade2, 1.f);
 
 	glUseProgram(p_bright);
+	glUniform1f(where(p_bright, "night"), d.night);
 	pass(glow, whole.tex, p_bright);
 	blur(glow, glow2, 1.f);
 	blur(glow, glow2, 2.f);
@@ -237,6 +239,8 @@ void darkroom::develop(GLuint target, glm::mat4 const& view, glm::mat4 const& vp
 	give(p_last, "sky_top", d.sky_top);
 	give(p_last, "sky_low", d.sky_low);
 	glUniform1f(where(p_last, "night"), d.night);
+	glUniform1f(where(p_last, "fog_near"), d.fog_near);
+	glUniform1f(where(p_last, "fog_far"), d.fog_far);
 	hang(p_last, "depth", depth, 1);
 	hang(p_last, "shade", shade.tex, 2);
 	hang(p_last, "glow", glow.tex, 3);
