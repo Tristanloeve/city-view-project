@@ -993,10 +993,10 @@ struct builder {
 			std::vector<shape> parts;
 			for(size_t i = 0; i < 4 && rest.size() > 2; ++i) { // what lies outside each side in turn
 				vec n = left_of(unit(ground[(i + 1) % 4].p - ground[i].p)), out = n * -1.f;
-				float d = dot(ground[i].p, n);
-				if(auto part = clip(rest, out, -d, 4.f); part.size() > 2)
+				float edge = dot(ground[i].p, n);
+				if(auto part = clip(rest, out, -edge, 4.f); part.size() > 2)
 					parts.push_back(part);
-				rest = clip(rest, n, d, 0.f);
+				rest = clip(rest, n, edge, 0.f);
 			}
 			if(rest.size() < 3 || area_of(rest) < 1.f)
 				continue;
