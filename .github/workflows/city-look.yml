@@ -75,3 +75,18 @@ jobs:
       with:
         name: city-look
         path: look
+
+  compilers:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        sparse-checkout: |
+          src/city
+          tools
+    - run: |
+        g++ --version | head -1; clang++ --version | head -1
+        mkdir o; n=0
+        for c in "g++ -O0" "g++ -O1" "g++ -O2" "g++ -O2 -fno-tree-vectorize" "g++ -O1 -fsanitize=address,undefined" "clang++ -O0" "clang++ -O2"; do
+          n=$((n+1)); ( mkdir o/$n; $c -std=c++20 -ffp-contract=off -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp -pthread -o t$n && ./t$n write o/$n 11 0 0 0 1 0 57 > o/$n/log 2>&1; echo "$c: $(tail -1 o/$n/log) $(md5sum < o/$n/11.city)" ) &
+        done; wait

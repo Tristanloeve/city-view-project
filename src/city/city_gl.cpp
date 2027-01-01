@@ -74,7 +74,7 @@ void main() {
 	float hurt = ruin(w.xz);
 	if(hurt > 0. && up >= .004) {
 		float left = fract(sin(dot(floor(w.xz * 2. + .5), vec2(12.9898, 78.233))) * 43758.5453);
-		w.y = mix(w.y, min(w.y, .7 + 6. * left * left), hurt); c *= mix(1., .38, hurt); inf.y *= step(hurt, .4);
+		w.y = mix(w.y, min(w.y, .7 + 6. * left * left), hurt); c = mix(c, vec3(.045, .04, .035) * (.6 + left), .78 * hurt); inf.y *= step(hurt, .4);
 	}
 	gl_Position = vp * vec4(w, 1.);
 }

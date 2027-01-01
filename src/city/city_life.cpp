@@ -529,7 +529,7 @@ void life::settle(look& l, happenings const& h) const {
 	for(size_t i = 0; i < most_scars; ++i) {
 		l.scars[i] = glm::vec4(0.f);
 		if(i < here.fires.size() && glm::length(glm::vec2(here.fires[i].x, here.fires[i].y)) < town)
-			l.scars[i] = glm::vec4(here.fires[i].x, here.fires[i].y, 44.f + 16.f * chance(int32_t(i), 61), std::clamp(damage * 1.6f - .6f * float(i) / float(most_scars), 0.f, 1.f));
+			l.scars[i] = glm::vec4(here.fires[i].x, here.fires[i].y, 56.f + 18.f * chance(int32_t(i), 61), std::clamp(damage * 1.6f - .6f * float(i) / float(most_scars), 0.f, 1.f));
 	}
 }
 
@@ -759,7 +759,7 @@ void life::update(renderer& gl, look& l, happenings const& h, float dt) {
 		if(s.z <= 0.f)
 			continue;
 		if(quiet && s.w > .97f && i % 2 == 0)
-			gl.smoke.push_back(cloud(s.x + 9.f, s.y - 6.f, 2.f, 1.1f, 1.f, .6f));
+			gl.smoke.push_back(cloud(s.x + 9.f, s.y - 6.f, 2.f, 1.5f, 1.f, .8f));
 		bool repairs = s.w > .05f && s.w < .97f, works = s.w <= .05f && h.past.handover >= 0.f && h.past.handover < 2.f && sites < 3;
 		if(quiet && (repairs || works)) {
 			put(scaffold, stand(s.x, s.y, 0.f, chance(int32_t(i), 17) * pi));
