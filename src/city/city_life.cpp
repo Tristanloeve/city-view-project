@@ -259,6 +259,7 @@ void life::move_to(layout const& l) {
 	tracks.clear();
 	rails.clear();
 	station.clear();
+	landmark_models.clear();
 	sea_lane = track{};
 	camp = foe_camp = flag = guard = -1;
 }
@@ -272,6 +273,11 @@ void life::make_models(renderer& gl) {
 		smooth_line(tracks[k], here.rails[k]);
 	if(here.lane.size() > 1)
 		smooth_line(sea_lane, here.lane);
+	for(auto const& l : here.landmarks) {
+		pile p;
+		raise_landmark(p, l.what);
+		landmark_models.push_back(gl.set_model(-1, p));
+	}
 
 	for(size_t k = 0; k < tracks.size(); ++k) {
 		auto const& t = tracks[k];
@@ -701,6 +707,32 @@ void life::update(renderer& gl, look& l, happenings const& h, float dt) {
 	if(h.fort_rising && !here.bastions.empty()) {
 		auto const& b = here.bastions[here.bastions.size() / 2];
 		put(scaffold, stand(b.x + std::cos(b.turn) * 62.f, b.y + std::sin(b.turn) * 62.f, 0.f, b.turn + pi * .5f));
+	}
+
+	// what a flavour pack has asked for
+	for(size_t i = 0; i < here.landmarks.size(); ++i) {
+		auto const& m = here.landmarks[i];
+		if(h.people < m.people)
+			continue;
+		auto place = stand(m.where.x, m.where.y, 0.f, m.where.turn);
+		put(landmark_models[i], place);
+		auto at = [&](float x, float y, float up) { return place * glm::vec4(x, up, -y, 1.f); };
+		for(auto const& c : smoke_of(m.what)) {
+			auto q = at(c.x, c.y, c.up);
+			gl.smoke.push_back(puff{q.x, q.y, q.z, c.size, c.kind, chance(int32_t(i), 23), 1.f});
+		}
+		if(m.what == city_flavour::landmark::lighthouse && l.hour >= 2) { // the lamp burns from dusk
+			auto q = at(4.f, 0.f, 27.f);
+			gl.smoke.push_back(puff{q.x, q.y, q.z, .32f, 2.f, chance(int32_t(i), 29), 1.f});
+		}
+		if(m.what == city_flavour::landmark::trading_post) {
+			auto q = at(-21.f, 0.f, 0.f);
+			put(flag, stand(q.x, -q.z, 0.f, .4f));
+		}
+		if(m.what == city_flavour::landmark::citadel) {
+			auto q = at(0.f, 0.f, 0.f);
+			put(flag, stand(q.x, -q.z, 7.4f, .4f));
+		}
 	}
 
 	// armies, sieges and trouble

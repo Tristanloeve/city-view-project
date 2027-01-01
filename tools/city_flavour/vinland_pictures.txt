@@ -1,0 +1,19 @@
+# name province craft people month hour fort rail gas landmark distance heading pitch
+erikshavn 65 -1 52000 6 1 0 0 0 -1 1250 0.6 0.5
+erikshavn_cathedral 65 -1 52000 6 1 0 0 0 0 210 0.5 0.3
+erikshavn_longship 65 -1 52000 6 1 0 0 0 1 75 0.6 0.35
+erikshavn_citadel 65 -1 52000 6 0 0 0 0 2 260 0.5 0.45
+erikshavn_winter 65 -1 126000 0 1 0 2 1 -1 1500 0.6 0.5
+erikshavn_night 65 -1 126000 0 3 0 2 1 0 420 0.5 0.35
+holmeborg 74 -1 93000 6 1 0 0 0 1 260 2.4 0.35
+holmeborg_light 74 -1 93000 6 2 0 0 0 2 130 2.4 0.25
+norrby 64 -1 12500 6 1 0 0 0 0 90 0.6 0.35
+norrby_mine 64 -1 12500 6 1 0 0 0 1 140 0.8 0.35
+nesvollberget_1841 46 -1 9400 6 1 0 0 0 0 260 0.6 0.45
+nesvollberget_hall 46 -1 9400 6 1 0 0 0 0 95 0.6 0.35
+nesvollberget_1875 46 -1 45000 6 1 0 2 0 -1 900 0.6 0.5
+tobol_1841 163 -1 3650 6 1 0 0 0 0 230 0.6 0.45
+tobol_1875 163 1 9200 6 1 0 2 0 1 230 2.2 0.35
+voigar_winter 37 -1 800 0 1 0 0 0 0 240 0.6 0.5
+saltberg_1875 2626 1 9700 0 2 0 0 0 0 420 0.6 0.45
+frederikstad 58 -1 158000 9 0 0 2 1 -1 1700 0.6 0.5

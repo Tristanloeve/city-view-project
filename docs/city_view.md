@@ -8,7 +8,7 @@ Work happens on the branch `city-view`.
 - Done: a scene (`in_game_city_view`) that replaces the map, a button in the province window header, mouse and keyboard control, four times of day, shadows, water, trees, city walls. The town follows the province's population and fort level while the game runs.
 - Copenhagen (province 372) has town files in `assets/city`. Every other province on land gets an invented town. Another real city only needs its own files there, no code: see "Files per province".
 - What the game does shows in every town, in the spirit of Rome: Total War. See "What the game changes" below.
-- Copenhagen has the prototype's 19 place names, each with a dark plate. N hides and shows them. Invented towns have no names.
+- Copenhagen has the prototype's 19 place names, each with a dark plate. N hides and shows them. Invented towns have names only where a flavour pack gives them some.
 - In the browser prototype but not here yet: street level.
 
 ## Code
@@ -18,6 +18,7 @@ Work happens on the branch `city-view`.
 - `src/city/city_places.cpp` reads a real city's places file into such a `layout`.
 - `src/city/city_scene.*` connects it to the game: scene properties, input, and `look_around`, which reads the province into `happenings`. That only runs in `on_game_state_update` and when the view opens, never while drawing.
 - `src/city/city_gen.*` invents a town when there is no town file. It knows nothing about the game or the graphics, and returns the same bytes and pictures a baked town would have, plus a `plan` of the ground it kept free for what the game builds.
+- `src/city/city_flavour.*` reads the flavour packs, and `src/city/city_landmarks.*` makes the models they can ask for. Neither knows anything about the game.
 - `src/city/city_size.hpp` says how far an invented town reaches for its number of townspeople.
 - `src/city/city_peoples.*` reads `assets/city/peoples.txt`, which says how each culture builds and where each religion worships. It knows nothing about the game.
 - Hooks: `game_scene.cpp` (`switch_scene`), `system_state.cpp` and `user_interactions.cpp` (mouse), `gui_province_window.cpp` (button), `assets/alice.gui`, `assets/alice.gfx`, `assets/localisation/en-US/alice.csv`.
@@ -79,7 +80,7 @@ Build these tools with Clang: g++ 13 with `-O2` gives invented towns a church an
 
 `names_layer` in `city_scene.cpp` is the interface element that lies over the town. It asks `renderer::on_screen` where each spot is, and skips names outside the picture, nearer than 40 m or farther than 3 km, and names that would cover one earlier in the list. Houses in front don't hide a name. The text is laid out once, each time the view opens.
 
-An invented town gets names by filling in the same list. `city_gen` doesn't record where its landmarks are yet.
+An invented town has names only where a flavour pack gives it some. See "Flavour packs".
 
 ## Files per province, in `assets/city`
 
@@ -172,7 +173,7 @@ The detailed ground is a square that reaches 3.4 km to each side, so a larger to
 
 ### Peoples
 
-`assets/city/peoples.txt` ties the names in a game's `common/cultures.txt` and `common/religion.txt` to a way of building (`houses`) and a building at the market (`faith`). It covers every culture and religion in the base game, Divergences of Darkness and HPM 0.4.6, apart from the base game's polar bears. The three use different names: Arabs are the group `arab` in the base game and `semitic` in Divergences of Darkness, for example.
+`assets/city/peoples.txt` ties the names in a game's `common/cultures.txt` and `common/religion.txt` to a way of building (`houses`) and a building at the market (`faith`). `build` gives a people a craft of its own on top of that, in every country: the Iroquois build longhouses. It covers every culture and religion in the base game, Divergences of Darkness and HPM 0.4.6, apart from the base game's polar bears. The three use different names: Arabs are the group `arab` in the base game and `semitic` in Divergences of Darkness, for example.
 
 - A culture's own name goes before its group's, so a group needs one word and only its exceptions need more.
 - A name may stand in the file once. After a mistake none of the file is used, and the console names the line.
@@ -181,6 +182,29 @@ The detailed ground is a square that reaches 3.4 km to each side, so a larger to
 - Another mod needs its new names added here and no code.
 
 The file is read each time an invented town is opened. Actions reads it the same way on each push that changes it (`tools/city_peoples`), and looks up a few names from each of the three.
+
+### Flavour packs
+
+A pack in `assets/city/flavour` sets the invented towns of one country apart. Every `.txt` file there is read each time an invented town is opened, and a town that no pack mentions stays as it was. `vinland.txt` is for Vinland in Divergences of Darkness and describes 51 provinces.
+
+| Line | What it is |
+| --- | --- |
+| `needs <culture>` | the pack is only used in a game that has this culture, because provinces have the same numbers in every mod. Exactly one line. |
+| `build <way> <culture> ...` | these peoples build `nordic` (painted boards, turf and shingles), `longhouse` or `camp` (see `build` in `peoples.txt`), wherever one of them is the largest in the province. Goes before `peoples.txt`. Where a town of longhouses or tents grows, timber houses take their place. |
+| `town <province>` | the lines after it are about this province |
+| `market <name>`, `harbour <name>` | names, the harbour's only if the province has a sea or a large lake |
+| `land <ground>` | fields, forest, dry, desert, arctic, jungle or marsh, where the game's terrain says too little, such as `new_world_boreal` |
+| `landmark <kind> <townspeople> <name>` | something of its own, built once the town has that many townspeople. The name can be left out. |
+
+| Landmark | Where it stands |
+| --- | --- |
+| `cathedral`, `stave_church`, `longship_hall`, `longhouse`, `trading_post` | among the houses near the market |
+| `citadel`, `mine` | outside the wall |
+| `lighthouse`, `fishing_huts`, `grain_elevator` | on the shore, or outside the wall where there is none |
+
+`place_landmarks` in `city_gen.cpp` finds the spots, with dice of its own. One that finds no room is left out. Another kind needs a line in `facts` in `city_flavour.cpp`, in the order of the enum, and a model in `city_landmarks.cpp` with its front to the east.
+
+Actions checks the pack and draws the towns in `tools/city_flavour/vinland_pictures.txt` on each push that changes them (`city-flavour.yml`). `vinland_places.txt` beside it says how the game sees each province, worked out from the mod's map, so the sea may lie a little differently there than in the game.
 
 ### Streets and houses
 

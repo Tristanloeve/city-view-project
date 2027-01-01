@@ -4,6 +4,7 @@
 // and the same four pictures that a baked town would have had. The same site always gives the
 // same town, so nothing has to be saved.
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace city_gen {
@@ -11,6 +12,16 @@ namespace city_gen {
 enum class style : uint8_t { northern, southern, arab, east_asian, indian, african, new_world };
 enum class ground : uint8_t { fields, forest, dry, desert, arctic, jungle, marsh };
 enum class faith : uint8_t { church, mosque, temple, pagoda, none };
+
+
+// What a flavour pack may say about a place: a way of building that is none of the seven above,
+// and landmarks that need a spot of their own.
+enum class craft : uint8_t { usual, nordic, longhouse, camp };
+enum class standing : uint8_t { town, edge, shore }; // among the houses, outside the wall, or at the sea (the edge where there is none)
+struct errand {
+	standing where = standing::town;
+	float room = 20.f; // metres from its middle to keep free
+};
 
 struct site {
 	uint32_t seed = 0;
@@ -21,6 +32,8 @@ struct site {
 	float sea = 0.f; // where the sea lies: radians clockwise from north
 	bool river = false;
 	bool wide_river = false;
+	craft manner = craft::usual;
+	std::vector<errand> errands;
 };
 
 struct picture {
@@ -45,6 +58,7 @@ struct plan {
 	std::vector<place> friends, foes; // camping ground, nearest first
 	std::vector<std::vector<place>> rails; // from the station outwards
 	std::vector<place> lane;      // where ships sail by
+	std::vector<std::optional<place>> landmarks; // one for each errand, facing the market or the sea; nothing where there was no room
 	std::vector<place> lamps;     // along the streets
 	float wall_top = 0.f;
 	bool ramparts = false;        // earth rather than stone

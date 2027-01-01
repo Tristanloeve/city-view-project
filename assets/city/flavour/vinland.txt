@@ -1,0 +1,319 @@
+# Vinland in Divergences of Darkness. Read by src/city/city_flavour.cpp, and the format is in docs/city_view.md.
+#
+# The towns have the mod's own names. The history is the mod's too: Erikshavn was founded in 1570 and named
+# after the heir of the Kalmar Union, the country lived by furs, and it made treaties with the peoples of the land.
+# Squares, harbours, churches and the other landmarks are invented for this pack.
+
+needs vinlander
+
+# how each people builds, wherever it is the largest in the province; the longhouses of the Iroquois are in peoples.txt
+build nordic vinlander afro_germanic rohnnst
+build camp algonquin sioux inuit native_american_minor
+
+# ---------- the old colony by the gulf ----------
+
+town 65                        # Erikshavn, the capital (Quebec City)
+market Erikstorvet
+harbour Gammelhavn
+landmark cathedral 0 Sankt Eriks Domkirke
+landmark longship_hall 0 Leifshallen
+landmark citadel 0 Kongeskansen
+landmark lighthouse 20000 Eriks Fyr
+
+town 74                        # Holmeborg (Saint John's)
+land forest
+market Torsketorvet
+harbour Holmehavnen
+landmark cathedral 0 Sankt Olavs Kirke
+landmark fishing_huts 0 Rorbuerne
+landmark lighthouse 0 Østfyret
+landmark fishing_huts 90000 Nyboderne
+
+town 71                        # Frælsarborg (Halifax)
+market Frihedstorvet
+harbour Flådehavnen
+landmark citadel 0 Frælsarskansen
+landmark cathedral 30000 Frælsarkirken
+landmark lighthouse 0 Sundfyret
+landmark fishing_huts 0
+
+town 58                        # Frederikstad (Montreal)
+market Frederikstorvet
+harbour Flodhavnen
+landmark cathedral 0 Frederikskirken
+landmark trading_post 0 Pelsgården
+landmark grain_elevator 70000 Kornsiloen
+
+town 66                        # Kusbøle (Sherbrooke)
+market Stortorvet
+landmark stave_church 0 Kusbøle Stavkirke
+
+town 61                        # Dahlborg (Chicoutimi)
+land forest
+market Dahltorvet
+harbour Fjordhavnen
+landmark stave_church 0 Dahlborg Stavkirke
+landmark trading_post 0 Fjordposten
+
+town 62                        # Blodvik (Sept-Îles)
+land forest
+market Hvaltorvet
+harbour Blodvikhavnen
+landmark fishing_huts 0 Hvalfangerboderne
+landmark lighthouse 0 Blodvik Fyr
+landmark mine 30000 Blodvikgruben
+
+town 64                        # Norrby (Trois-Rivières)
+market Jerntorvet
+landmark stave_church 0 Norrby Stavkirke
+landmark mine 0 Norrby Jernværk
+
+town 63                        # Lillkøping (Témiscamingue)
+market Lilletorvet
+landmark stave_church 0 Lillkøping Kirke
+
+town 67                        # Bååthamn (Rimouski)
+market Bådtorvet
+harbour Bådehavnen
+landmark fishing_huts 0
+landmark lighthouse 0 Golffyret
+
+town 68                        # Ny Aarhus (Fredericton)
+market Lille Torv
+harbour Ny Aarhus Havn
+landmark cathedral 20000 Sankt Clemens Kirke
+landmark stave_church 0 Den gamle Stavkirke
+
+town 69                        # Christiansborg (Bathurst)
+market Christianstorvet
+harbour Christianshavnen
+landmark citadel 0 Christiansskansen
+landmark stave_church 0
+
+town 70                        # Ø (Prince Edward Island)
+market Øtorvet
+harbour Øhavnen
+landmark fishing_huts 0
+landmark lighthouse 0 Ø Fyr
+
+town 72                        # Ny Jelling (Truro)
+market Haralds Torv
+landmark longship_hall 0 Jellinghallen
+landmark stave_church 0 Ny Jelling Kirke
+
+town 73                        # Olavsstad (Cape Breton)
+market Olavstorvet
+harbour Kulhavnen
+landmark mine 0 Olavsgruben
+landmark lighthouse 0 Nordfyret
+landmark fishing_huts 0
+
+town 75                        # Bjørkvik (Millertown)
+land forest
+market Bjørketorvet
+harbour Bjørkvikhavnen
+landmark mine 0 Bjørkvikgruben
+landmark longship_hall 0 Leifs Boder
+landmark fishing_huts 0
+
+town 77                        # Søholm (Saint-Pierre and Miquelon), the one Catholic town
+market Søholms Plads
+harbour Søholmhavnen
+landmark fishing_huts 0
+landmark lighthouse 0 Søholm Fyr
+
+town 248                       # Hamina (Lewiston)
+market Finnetorvet
+harbour Haminahavnen
+landmark citadel 0 Hamina Skanse
+landmark lighthouse 0 Hamina Fyr
+
+town 249                       # Væstersund (Bangor)
+market Tømmertorvet
+harbour Sundhavnen
+landmark stave_church 0 Væstersund Kirke
+landmark lighthouse 0
+
+# ---------- the Great Lakes ----------
+
+town 46                        # Nesvollberget (Toronto), the largest Iroquois province
+market Rådspladsen
+harbour Skanadariohavnen
+landmark longhouse 0 Rådshuset
+landmark trading_post 0 Nesvoll Handelspost
+landmark grain_elevator 30000 Nesvoll Silo
+
+town 55                        # Løfby (Hamilton)
+market Fisketorvet
+harbour Løfbyhavnen
+landmark longhouse 0 Det lange Hus
+landmark fishing_huts 0
+landmark grain_elevator 25000 Løfby Silo
+
+town 54                        # Løten (Windsor)
+market Kornpladsen
+harbour Margaretahavnen
+landmark longhouse 0 Høvdingehallen
+landmark citadel 20000 Margaretaskansen
+
+town 53                        # Segerkrantz (Barrie)
+market Segertorvet
+landmark longhouse 0 Segerkrantz Langhus
+
+town 56                        # Bystierna (Kingston)
+market Stjernetorvet
+harbour Bystiernahavnen
+landmark citadel 0 Fort Bystierna
+landmark longhouse 0
+
+town 57                        # Sparrebark (Ottawa)
+market Barkpladsen
+landmark longhouse 0 Sparrebark Langhus
+landmark cathedral 25000 Sankt Ansgars Kirke
+
+town 52                        # Olavshavn (Sudbury)
+market Malmtorvet
+harbour Olavshavnen
+landmark longhouse 0
+landmark mine 0 Olavshavn Grube
+
+town 178                       # Nye Nidaros (Cleveland), where the Arcadian union is discussed
+market Nidarostorvet
+harbour Nidaroshavnen
+landmark cathedral 15000 Nye Nidarosdomen
+landmark longhouse 0
+landmark mine 0 Nidaros Kulgrube
+landmark grain_elevator 20000 Nidaros Silo
+
+town 180                       # Skjøldby (Sandusky)
+market Skjoldtorvet
+harbour Skjøldbyhavnen
+landmark longship_hall 0 Skjoldhallen
+landmark longhouse 0
+
+town 173                       # Lonåsmoen (Detroit)
+market Sundtorvet
+harbour Strædehavnen
+landmark trading_post 0 Fort Lonås
+landmark lighthouse 0 Strædefyret
+landmark grain_elevator 15000 Lonås Silo
+
+town 163                       # Tobøl (Chicago)
+market Prærietorvet
+harbour Flåttehavnen
+landmark trading_post 0 Tobøl Handelspost
+landmark grain_elevator 6000 Den store Silo
+landmark lighthouse 5000 Tobøl Fyr
+landmark grain_elevator 40000 Præriesiloen
+
+town 159                       # Milwaukee
+market Torvet
+harbour Milwaukeehavnen
+landmark trading_post 0 Milwaukee Handelspost
+landmark grain_elevator 6000
+landmark lighthouse 3000
+
+town 175                       # Saginaw
+market Savværkstorvet
+harbour Saginawhavnen
+landmark longhouse 0
+landmark lighthouse 0 Saginaw Fyr
+
+town 158                       # Jernberg (Duluth)
+land forest
+market Jerntorvet
+harbour Øverlægsnahavnen
+landmark mine 0 Jernberggruben
+landmark trading_post 0 Jernbergposten
+landmark grain_elevator 4000 Jernberg Silo
+
+town 50                        # Sandvika (Thunder Bay)
+market Sandtorvet
+harbour Sandvikhavnen
+landmark trading_post 0 Fort Sandvika
+landmark grain_elevator 4000 Sandvika Silo
+
+town 51                        # Ruskåsen (Sault Ste. Marie)
+harbour Ruskåsenhavnen
+landmark trading_post 0 Fort Ruskåsen
+landmark lighthouse 2000
+
+# ---------- the north ----------
+
+town 48                        # Steinberg (Fort Albany)
+land forest
+harbour Tollvikhavnen
+landmark trading_post 0 Fort Steinberg
+
+town 60                        # Kalmarsborg (Fort Rupert)
+land forest
+harbour Kalmarhavnen
+landmark trading_post 0 Kalmarsborg
+landmark stave_church 2000 Kalmarkirken
+
+town 37                        # Voigar (Churchill)
+land arctic
+harbour Kilenhavnen
+landmark trading_post 0 Fort Voigar
+landmark lighthouse 3000 Kilenfyret
+landmark grain_elevator 6000 Voigar Silo
+
+town 47                        # Eyjafjallajøkull (Fort Severn)
+land forest
+landmark trading_post 0 Jøkulposten
+
+town 49                        # Kirkjubæjarklaustur (Dryden)
+land forest
+landmark trading_post 0
+landmark stave_church 1000 Klausturkirkja
+
+town 59                        # Igeltræsk (Nitchequon)
+land forest
+landmark trading_post 0 Igelposten
+
+town 2625                      # Bjørnkøping (Port Hope Simpson)
+land forest
+harbour Marklandshavnen
+landmark trading_post 0 Marklandsposten
+landmark fishing_huts 0 Rorbuerne
+landmark longship_hall 4000 Marklandshallen
+
+town 76                        # Scheffergård (Hopedale)
+land forest
+harbour Schefferhavnen
+landmark trading_post 0 Scheffers Handelsgård
+landmark stave_church 2000 Missionskirken
+
+town 2593                      # Tollvik (Fort George)
+land forest
+landmark trading_post 0 Tollboden
+
+town 2594                      # Reykjanesbær (Pickle)
+land forest
+landmark trading_post 0 Reykjanesposten
+
+town 2626                      # Saltberg (Port Harrison)
+land arctic
+landmark trading_post 0 Saltbergposten
+
+town 2627                      # Stugvall (Fort Chimo)
+land arctic
+landmark trading_post 0 Stugvall Handelspost
+
+town 2592                      # Blikberget (Ungava)
+land arctic
+landmark trading_post 0 Blikposten
+
+town 43                        # Mýrdalvidlillsjøn (Arviat)
+land arctic
+landmark trading_post 0
+
+town 45                        # Storø (Baffin Island)
+land arctic
+harbour Storøhavnen
+landmark trading_post 0 Storøposten
+landmark lighthouse 2000 Ishavsfyret
+
+town 2595                      # Nunavut
+land arctic
+landmark trading_post 0 Fjellmoposten

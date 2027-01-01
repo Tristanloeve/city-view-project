@@ -2,6 +2,7 @@
 // What the game has done to a town: works, railways, ships, forts, camps, fires and snow.
 // Turns a plain list of facts into models and smoke for the renderer. Knows nothing about the game state.
 #include "city_gl.hpp"
+#include "city_landmarks.hpp"
 #include <string_view>
 
 namespace city_view {
@@ -60,6 +61,12 @@ struct name_tag {
 	enum class when : uint8_t { always, without_walls, with_walls } walls = when::always;
 };
 
+struct standing_landmark { // asked for by a flavour pack
+	city_flavour::landmark what;
+	spot where;
+	float people = 0.f; // townspeople it takes
+};
+
 // Where things go in this particular town. Lists are used from the front.
 struct layout {
 	std::vector<spot> works;
@@ -74,6 +81,7 @@ struct layout {
 	std::vector<spot> friends, foes;
 	std::vector<std::vector<glm::vec2>> rails; // from the station outwards
 	std::vector<glm::vec2> lane;  // where trading ships sail
+	std::vector<standing_landmark> landmarks;
 	std::vector<name_tag> names;  // the most important first: a name gives way to those before it
 	std::vector<glm::vec2> growth; // townspeople and the year the real city had that many; empty for an invented town
 	float wall_top = 8.6f;
@@ -114,7 +122,7 @@ private:
 	void build_plant(renderer& gl, size_t i, workshop const& w);
 	std::vector<plant> plants;
 	std::vector<track> tracks;
-	std::vector<int32_t> rails, station;
+	std::vector<int32_t> rails, station, landmark_models;
 	track sea_lane;
 	bool made = false;
 	uint32_t camp_colour = 0, foe_camp_colour = 0, guard_colour = 0, flag_colour = 0;

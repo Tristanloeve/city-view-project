@@ -1,12 +1,14 @@
 # How the people of a province build, for invented towns. Read by src/city/city_peoples.cpp.
 #
 #   houses <way of building> <culture or culture group> ...
+#   build <craft> <culture or culture group> ...
 #   faith <building at the market> <religion> ...
 #
 # The names are those of the game files: common/cultures.txt and common/religion.txt.
 # A culture goes before its group, so only the odd ones out need a mention of their own.
 # Names that only one of the base game, Divergences of Darkness (DoD) and HPM uses can stand side by side.
 # Ways of building: northern southern arab east_asian indian african new_world
+# Crafts, for those who build in a way of their own on top of that: nordic longhouse camp
 # Buildings at the market: church mosque temple pagoda none
 # In America and Oceania "northern" becomes "new_world" by itself.
 
@@ -37,6 +39,8 @@ houses african native_american native_north_american native_south_american
 
 houses new_world american_cultures neo_european_cultures african_diaspora_cultures boer_cultures
 houses new_world anglois_american burgundian_american scandinavian_american english_american
+
+build longhouse iroquois                                                  # in every country, and the base game has no such culture
 
 faith church catholic protestant mormon orthodox coptic assyrian taiping
 faith mosque sunni shiite ibadi druze ismaili zaydi
