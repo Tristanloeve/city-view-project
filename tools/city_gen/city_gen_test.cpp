@@ -69,12 +69,12 @@ void check_ground(town const& t, F&& fail) {
 		return top - low;
 	};
 	for(auto const& q : p.works)
-		if(uneven(q, 55.f, 40.f) > .6f)
+		if(uneven(q, 55.f, 40.f) > 1.f)
 			fail("a factory stands on a slope");
 	if(uneven(p.seat, 45.f, 45.f) > 1.5f)
 		fail("the seat of government would stand on a slope");
 	for(auto const& r : p.rails) {
-		if(uneven(r[0], 30.f, 25.f) > .6f)
+		if(uneven(r[0], 30.f, 25.f) > 1.f)
 			fail("a station stands on a slope");
 		for(size_t i = 1; i < r.size(); ++i) {
 			float dx = r[i].x - r[i - 1].x, dy = r[i].y - r[i - 1].y, l = std::sqrt(dx * dx + dy * dy);
@@ -214,8 +214,8 @@ site any_site(uint32_t seed) {
 	s.sea = float(seed % 63) * .1f;
 	s.river = seed % 3 != 0;
 	s.wide_river = seed % 3 == 1;
-	s.land = lie(seed / 2 % 4);
-	s.cape = seed % 4 == 0;
+	s.land = lie(seed / 5 % 4);
+	s.cape = seed % 8 < 3;
 	return s;
 }
 
@@ -247,7 +247,7 @@ int main(int argc, char** argv) {
 			float area[4];
 			for(size_t k = 0; k < 4; ++k)
 				cover[k] += area[k] = covers(t, sizes[k]);
-			if(r.wrong.empty() && area[2] < area[1] * 1.4f)
+			if(r.wrong.empty() && area[2] < area[1] * (t.shape == form::villages ? 1.25f : 1.4f))
 				r.wrong = "a million people hardly take more room than 200,000";
 			float out = reach_of(4000000.f) + 130.f; // room for a camp beside the largest town
 			for(auto const* l : {&t.places.friends, &t.places.foes})

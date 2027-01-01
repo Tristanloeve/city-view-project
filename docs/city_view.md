@@ -19,6 +19,7 @@ Work happens on the branch `city-view`.
 - `src/city/city_scene.*` connects it to the game: scene properties, input, and `look_around`, which reads the province into `happenings`. That only runs in `on_game_state_update` and when the view opens, never while drawing.
 - `src/city/city_gen.*` invents a town when there is no town file. It knows nothing about the game or the graphics, and returns the same bytes and pictures a baked town would have, plus a `plan` of the ground it kept free for what the game builds.
 - `src/city/city_size.hpp` says how far an invented town reaches for its number of townspeople.
+- `src/city/city_relief.hpp` is the height of the ground around an invented town.
 - `src/city/city_peoples.*` reads `assets/city/peoples.txt`, which says how each culture builds and where each religion worships. It knows nothing about the game.
 - Hooks: `game_scene.cpp` (`switch_scene`), `system_state.cpp` and `user_interactions.cpp` (mouse), `gui_province_window.cpp` (button), `assets/alice.gui`, `assets/alice.gfx`, `assets/localisation/en-US/alice.csv`.
 
@@ -155,9 +156,43 @@ The detailed ground is a square that reaches 3.4 km to each side, so a larger to
 
 The file is read each time an invented town is opened. Actions reads it the same way on each push that changes it (`tools/city_peoples`), and looks up a few names from each of the three.
 
+### Shapes
+
+`form_of` in `city_gen.cpp` picks the outline a town grows into. The map decides which are possible and the province id picks one of those, so a province always gets the same.
+
+| Province | Possible shapes |
+| --- | --- |
+| coast | harbour around a bay, a strip along the shore, a cape where there is sea on several sides, a bridge town at a river, a castle town in hills |
+| mountains | a long town in a valley, a castle town |
+| river | two towns with a bridge between, inside a loop of the river, a strip along the river |
+| hills | mostly a castle town |
+| other | round market town, a star along the roads, a planned fortress (northern and southern), villages that grow together (mostly African) |
+
+Three things make a shape, and the size of the town is an input to all of them (`city_size.hpp`):
+
+- `spread` measures the distance from the middle in the shape of the town: longer one way, and square where the streets are a grid. The largest towns become rounder, because they fill the ground.
+- `cores` are the places where the town starts to grow. A later one has the size the town has by then.
+- `coastline` and `to_river` bend the water around the town.
+
+`reach` puts these together with the roads and the slope, and gives the size the town must have before a block is built. Use it, or `nearness`, and not the plain distance, for anything that has to follow the town. The wall follows the same outline (`rim`).
+
+`plan::seat` is level ground near the market, 70 metres to each side, for one large building and its square. Houses stand there unless somebody clears it with `keep_clear`.
+
+### Hills
+
+`city_relief.hpp` holds the height of the ground as two nets of triangles: 27 metre cells on the detailed ground and 212 metre cells around it. Beyond 10 km the land is flat. The generator, the renderer and `city_life` all ask `relief::at`, so they agree.
+
+- `swell` is the land as nature made it, by the terrain of the province (`lie`). Water and 50 metres of shore are always at height 0.
+- `shaped` adds what people levelled: `pads` under works, shipyards, the market, the seat and the castle, and a graded bed for each railway (`grade_rails`).
+- Each house stands on the lowest ground below it. The height is the fourth number of a corner's position in the town file, in the same 5 cm units. Real cities have 0 there.
+- Trees and ramparts get their height in the shader. What the game places gets it in `grounded` in `city_life.cpp`, which also leans it with the slope. So a new model only needs its place.
+- A real city has no relief and is drawn as flat as before.
+
+`tools/city_shapes` draws the towns in `shapes.txt` without the game, on each push. `city_gen_test` checks that water is level, that no house floats and that works, stations and railways have level ground.
+
 ### Streets and houses
 
-Roads and a market come first, then streets that divide the land into blocks, then houses along the blocks. Each block carries the number of townspeople it takes before the town reaches it; over half the houses are later replaced by taller ones. Northern, southern and new world towns get ramparts and a moat, the others a stone wall.
+Roads and a market come first, then streets that divide the land into blocks, then houses along the blocks. Each block carries the number of townspeople it takes before the town reaches it; over half the houses are later replaced by taller ones. Northern, southern and new world towns get ramparts and a moat, the others a stone wall, and so do all towns in hills and mountains.
 
 It takes about half a second and 20 to 60 MB while a town is opened. To check it without the game, or to write a town to disk:
 

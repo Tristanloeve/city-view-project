@@ -681,7 +681,11 @@ struct builder {
 		return nearness(p) * (1.f - pull * std::exp(-to_road(p) / pull_width)) * (1.f + uneven * noise(p.x / 620.f, p.y / 620.f, seed + 5)) * (1.f + 1.6f * ramp(.08f, .32f, steep(p)));
 	}
 	float rim(float a) const { // the wall without its bastions, towards a direction in the world
-		return wall_radius / spread({std::cos(a), std::sin(a)});
+		vec dir{std::cos(a), std::sin(a)};
+		float r = wall_radius / spread(dir);
+		if(look.stone_walls && !squarish) // old walls were moved outwards here and there
+			r *= 1.f + .2f * noise(dir.x * 1.7f + 9.f, dir.y * 1.7f, seed + 81);
+		return r;
 	}
 	float rim_slant(float a) const { // how fast it moves outwards along the way
 		return (rim(a + .02f) - rim(a - .02f)) / (.04f * rim(a));
@@ -713,7 +717,7 @@ struct builder {
 		return ramp(2300.f, 3300.f, std::max(std::abs(p.x), std::abs(p.y)));
 	}
 	float swell(vec p) const { // the land as nature made it
-		static constexpr float tall[] = {13.f, 30.f, 72.f, 62.f}, calm[] = {.45f, .45f, .5f, .35f};
+		static constexpr float tall[] = {24.f, 50.f, 95.f, 75.f}, calm[] = {.45f, .45f, .5f, .35f};
 		auto l = size_t(s.land);
 		float r = length(p), edge = std::max(std::abs(p.x), std::abs(p.y));
 		float wave = .55f * noise(p.x / 900.f, p.y / 900.f, seed + 71) + .3f * noise(p.x / 410.f, p.y / 410.f, seed + 72) + .15f * noise(p.x / 190.f, p.y / 190.f, seed + 73);
@@ -723,13 +727,13 @@ struct builder {
 			float across = kind == form::valley ? std::abs(dot(p, left_of(axis))) : r * .8f;
 			float peak = 1.f - std::abs(noise(p.x / 1900.f, p.y / 1900.f, seed + 74)), rough = noise(p.x / 620.f, p.y / 620.f, seed + 75);
 			float way = std::min(to_road(p), to_rail(p)) / (high ? 480.f : 400.f); // roads and railways run where the land is low
-			h += (high ? 680.f : 150.f) * (high ? ramp(600.f, 4600.f, across) : ramp(900.f, 5200.f, across)) * std::max(0.f, .25f + .75f * peak * peak + .16f * rough) * (1.f - .72f * std::exp(-way * way));
+			h += (high ? 720.f : 170.f) * (high ? ramp(480.f, 3900.f, across) : ramp(900.f, 5200.f, across)) * std::max(0.f, .25f + .75f * peak * peak + .16f * rough) * (1.f - .72f * std::exp(-way * way));
 		}
 		h *= 1.f - ramp(8300.f, 9800.f, edge);
 		float water = to_water(p), dry = mix(50.f, 330.f, coarse(p));
 		h *= ramp(dry, dry + 220.f + h * 3.f, water);
 		if(knoll_high > 0.f)
-			h += knoll_high * (1.f - ramp(44.f, 185.f, length(p - knoll))) * ramp(50.f, 120.f, water);
+			h += knoll_high * (1.f - ramp(48.f, 165.f, length(p - knoll))) * ramp(50.f, 120.f, water);
 		return h;
 	}
 	float shaped(vec p) const { // and as people made it, with level ground for what they build
@@ -813,7 +817,7 @@ struct builder {
 		return length({high(p + vec{e, 0.f}) - high(p - vec{e, 0.f}), high(p + vec{0.f, e}) - high(p - vec{0.f, e})}) / (2.f * e);
 	}
 	void level_ground(vec p, float flat) {
-		pads.push_back({p, flat, to_water(p) < 190.f ? 0.f : swell(p)});
+		pads.push_back({p, flat, to_water(p) < 120.f + flat ? 0.f : swell(p)});
 	}
 	void grade_rails() { // never steeper than an engine can climb, and never above the land around it
 		constexpr float climb = .025f * grade_step;
@@ -913,7 +917,7 @@ struct builder {
 				knoll = p;
 			}
 		}
-		knoll_high = s.land >= lie::hilly ? e.in(46.f, 58.f) : e.in(30.f, 40.f);
+		knoll_high = e.in(34.f, 44.f);
 	}
 
 	// ----- streets -----
@@ -961,7 +965,7 @@ struct builder {
 				for(size_t j = 3 + i % 2; j < 6; j += 2) {
 					vec at = between(roads[i][j], roads[i][j + 1], d.in(0.f, .6f));
 					if(length(at) < 1700.f)
-						cores.push_back({at, length(at) * d.in(.2f, .42f)});
+						cores.push_back({at, length(at) * d.in(.45f, .7f)});
 				}
 	}
 
@@ -996,7 +1000,7 @@ struct builder {
 		if(kind == form::villages)
 			for(float x : {-1.f, 1.f})
 				for(float y : {-1.f, 1.f})
-					cores.push_back({turned(vec{x, y} * d.in(520.f, 1000.f), turn), d.in(160.f, 420.f)});
+					cores.push_back({turned(vec{x, y} * d.in(520.f, 1000.f), turn), d.in(400.f, 700.f)});
 	}
 
 	void divide(shape const& c, int32_t depth) {
@@ -1086,7 +1090,7 @@ struct builder {
 		if(knoll_high > 0.f) {
 			keep_clear(knoll, 78.f);
 			kept.castle = {knoll.x, knoll.y, 0.f};
-			pads.push_back({knoll, 50.f, swell(knoll)});
+			pads.push_back({knoll, 62.f, swell(knoll)});
 		}
 		level_ground({}, 54.f); // the market
 		{ // room for one large building and its square, should somebody need it
@@ -1193,13 +1197,13 @@ struct builder {
 				float a = e.in(0.f, 2.f * pi);
 				vec q = heading(a) * (rim(a) + r + e.in(-50.f, 70.f));
 				auto far_from = [&](std::vector<place> const& l, float room) { return std::all_of(l.begin(), l.end(), [&](place const& o) { return length(vec{o.x, o.y} - q) > room; }); };
-				if(!inside(q, 120.f) || to_water(q) < 78.f || steep(q) > (n < 40 ? .07f : n < 65 ? .14f : .25f) || (knoll_high > 0.f && length(q - knoll) < 290.f) || to_road(q) < 62.f || !off_rails(q, 92.f) || !far_from(kept.works, n < 40 ? 330.f : 190.f) || !far_from(kept.yards, 170.f))
+				if(!inside(q, 120.f) || to_water(q) < 78.f || steep(q) > (n < 40 ? .07f : n < 65 ? .14f : .25f) || (knoll_high > 0.f && length(q - knoll) < 290.f) || to_road(q) < 62.f || !off_rails(q, n < 75 ? 180.f : 130.f) || !far_from(kept.works, n < 40 ? 330.f : 235.f) || !far_from(kept.yards, 170.f))
 					continue;
 				float turn = std::atan2(q.y, q.x) + pi * .5f;
 				if(look.grid && !streets.empty())
 					turn = std::atan2(streets[0].b.y - streets[0].a.y, streets[0].b.x - streets[0].a.x);
 				kept.works.push_back({q.x, q.y, turn});
-				level_ground(q, 92.f);
+				level_ground(q, 108.f);
 				keep_clear(q, 66.f);
 				break;
 			}
@@ -1286,6 +1290,16 @@ struct builder {
 				side[1] = a;
 			}
 		}
+		if(best < 6) // on a cape there may be only one dry side
+			for(int32_t i = 0; i < 24; ++i) {
+				float a = float(i) / 24.f * 2.f * pi;
+				if(std::cos(a - side[0]) > .8f)
+					continue;
+				if(int32_t n = room_towards(a); n > best) {
+					best = n;
+					side[1] = a;
+				}
+			}
 		for(int32_t k = 0; k < 2; ++k)
 			for(float r = 950.f; r < 4600.f; r += 130.f)
 				for(float w = -260.f; w <= 260.f; w += 130.f) {
@@ -1447,7 +1461,7 @@ struct builder {
 		if(knoll_high > 0.f) {
 			heap& h = heap_at(knoll);
 			h.life = {};
-			h.base = high(knoll);
+			h.base = around(circle(knoll, 45.f, 24)).first;
 			castle(h, s.houses, {knoll, seed % 628 * .01f}, look.wall[3], look.roof[0], seed);
 		}
 		for(auto& b : blocks) {
