@@ -161,6 +161,13 @@ fire -480 -90 0
 fire 150 600 0
 fire 480 -250 0
 
+# open spots for guards: Kongens Nytorv, Amalienborg, Gammeltorv, the riding ground at Christiansborg, Højbro Plads
+post 535 20 -2.4
+post 970 460 0
+post -310 -260 -1
+post 73 -542 -2.6
+post 200 -58 -1.6
+
 # camps of own and allied regiments
 friends 660 -2120 0.2
 friends 780 -2120 0.2

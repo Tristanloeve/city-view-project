@@ -850,11 +850,44 @@ struct builder {
 				kept.outworks.push_back(facing(w, dir));
 		}
 
+		// fires and ruins: nearest first, so that a small town has them too
+		std::vector<vec> burns;
 		for(auto const& b : blocks) {
 			vec m = middle_of(b.outline);
-			if(kept.fires.size() < 12 && b.as == use::houses && length(m) > 90.f && length(m) < wall_radius * .9f && std::all_of(kept.fires.begin(), kept.fires.end(), [&](place const& o) { return length(vec{o.x, o.y} - m) > 130.f; }))
+			if(b.as == use::houses && length(m) > 90.f && length(m) < wall_radius * .9f)
+				burns.push_back(m);
+		}
+		std::stable_sort(burns.begin(), burns.end(), [](vec a, vec b) { return length(a) < length(b); });
+		for(auto m : burns) {
+			if(kept.fires.size() < 12 && std::all_of(kept.fires.begin(), kept.fires.end(), [&](place const& o) { return length(vec{o.x, o.y} - m) > 130.f; }))
 				kept.fires.push_back({m.x, m.y, 0.f});
 		}
+
+		// guards: by turns at a corner of the market and beside a road where it passes the wall
+		std::vector<place> corners, gates;
+		for(size_t i = 0; i < square.size(); i += square.size() > 5 ? 2 : 1) {
+			vec out = unit(square[i].p);
+			corners.push_back(facing(out * 36.f, out));
+		}
+		for(auto const& r : roads)
+			for(size_t i = 1; i < r.size(); ++i) {
+				vec t = unit(r[i] - r[i - 1]), side = left_of(t);
+				bool found = false;
+				for(float at = 0.f; at < length(r[i] - r[i - 1]) && !found; at += 4.f) {
+					vec q = r[i - 1] + t * at;
+					if(length(q) > wall_radius * .6f && past_wall(q) > -12.f) {
+						found = true;
+						if(past_wall(q) < 30.f && to_water(q) > 14.f)
+							gates.push_back(facing(q + side * 6.f, t));
+					}
+				}
+				if(found)
+					break;
+			}
+		for(size_t i = 0; i < std::max(corners.size(), gates.size()); ++i)
+			for(auto const* l : {&corners, &gates})
+				if(i < l->size() && kept.posts.size() < 8)
+					kept.posts.push_back((*l)[i]);
 
 		// camps on two dry sides of the town, as far apart as can be
 		auto room_towards = [&](float a) {

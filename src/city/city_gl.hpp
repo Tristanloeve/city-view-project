@@ -19,6 +19,8 @@ struct picture {
 	int32_t h = 0;
 };
 
+constexpr size_t most_scars = 12;
+
 struct look { // what the town should look like right now
 	float year = 1836.f;  // the real year the city was this big
 	float walls = 1.f;    // 0 = gone, 1 = standing
@@ -26,6 +28,7 @@ struct look { // what the town should look like right now
 	int32_t hour = 0;     // 0 morning, 1 noon, 2 dusk, 3 night
 	float snow = 0.f;     // 0 none, 1 midwinter
 	float zones[4] = {0.f, 0.f, 0.f, 0.f}; // filled-in land: rail yards, north harbour, shipyards, industrial quay
+	glm::vec4 scars[most_scars] = {}; // places in ruins: metres east and north, radius, and 0 (whole) to 1 (flat)
 };
 
 using ring = std::vector<glm::vec2>; // corners counter-clockwise, x east and y north, in metres

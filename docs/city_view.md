@@ -33,8 +33,14 @@ Work happens on the branch `city-view`.
 | own and allied regiments here | a camp on the common to the south |
 | enemy regiments, siege, occupation | a camp to the north, gun smoke, fires |
 | rebels, high militancy | fires |
+| conquered in a war | blocks in ruins for half a year, then scaffolding, and whole again after six years |
+| foreign rule after a conquest, or an occupation | guards and the owner's flag at the market and the gates, fewer as nationalism wears off over 20 years |
+| won back by a country with a core | the flag at the same places for two years, no guards |
+| any other change of hands | a little building for two years |
 | blockade | no traffic, an enemy line in the Sound |
 | date | snow in winter, where the province lies far enough north or south |
+
+The traces of a conquest come from three things the game saves: the province's nationalism, which starts at 20 years in a peace treaty, the date it last changed hands, and the `war_torn` modifier in Divergences of Darkness and HPM. `damage_of` in `city_life.cpp` turns them into 0 to 1. The ruins are not in the town file: `look::scars` tells the shader where to press the houses down to broken walls. The game doesn't say whether a change of hands without nationalism was a war, so that never gives ruins. A province taken from a subject nation does get nationalism, and so looks conquered.
 
 In Copenhagen the filled-in land waits for the game as well: the rail yards for railroad 2, the shipyard island for naval base 2, the north harbour for naval base 3, and the industrial quay for eight factory levels.
 
@@ -72,7 +78,8 @@ Named by the province id from the game files, here with Copenhagen's 372. A real
 | `crane` | on the quay, reaching out over the water |
 | `navy`, `anchorage`, `blockade` | warships in port, those there is no room for, and the enemy line |
 | `bastion`, `outwork` | on the wall and in front of it, facing out |
-| `fire` | among the houses |
+| `fire` | among the houses, for fires and for ruins after a war. Keep it some 60 m from a landmark. |
+| `post` | an open spot for guards, facing the way they look |
 | `friends`, `foes` | camps, clear of the city at its largest |
 | `rail <east> <north> <east> <north> ...` | a railway from its station outwards. The first is used from railroad 1, the rest from railroad 3. |
 | `lane <east> <north> <east> <north> ...` | where trading ships sail, at most one |

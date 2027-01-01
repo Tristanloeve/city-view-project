@@ -13,7 +13,7 @@ bool read_places(std::string_view text, layout& l, std::string& wrong) {
 
 	struct { std::string_view word; std::vector<spot>& list; } const spots[] = {
 		{"works", l.works}, {"yard", l.yards}, {"quay", l.quay}, {"crane", l.cranes}, {"navy", l.navy}, {"anchorage", l.anchorage}, {"blockade", l.blockade},
-		{"bastion", l.bastions}, {"outwork", l.outworks}, {"fire", l.fires}, {"friends", l.friends}, {"foes", l.foes}};
+		{"bastion", l.bastions}, {"outwork", l.outworks}, {"fire", l.fires}, {"post", l.posts}, {"friends", l.friends}, {"foes", l.foes}};
 	struct { std::string_view word; bool& value; } const choices[] = {{"ramparts", l.ramparts}, {"mills", l.mills}};
 
 	int32_t number = 0;
