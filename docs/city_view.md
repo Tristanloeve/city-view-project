@@ -70,6 +70,7 @@ Invented towns get their lamps from `light_streets` in `city_gen.cpp`. A real ci
 which needs Pillow, NumPy and SciPy. Streets the picture hardly shows can be added in `tools/city_lamps/<province>_streets.txt`. Run it again if the town file or its pictures change.
 
 To see it without the game, `tools/city_look/city_lights.cpp` draws the pictures listed in `street_lights.txt` and `copenhagen_lights.txt`. Actions does so in `city-look.yml` and keeps the pictures with the run.
+Build these tools with Clang: g++ 13 with `-O2` gives invented towns a church and farms stretched far out of shape, which Clang and the Windows compiler don't.
 
 ## Place names
 
