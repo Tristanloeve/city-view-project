@@ -1139,6 +1139,8 @@ struct builder {
 				if(s.houses == style::african || s.houses == style::east_asian || s.manner == craft::longhouse || s.manner == craft::camp) {
 					low = 1;
 					high = 2 + d.pick(2);
+					if(s.manner == craft::longhouse || s.manner == craft::camp)
+						high = 2;
 				}
 				if(alone) {
 					std::array<vec, 4> y = r;

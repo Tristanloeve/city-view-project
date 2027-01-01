@@ -9,6 +9,7 @@ namespace city_gen {
 namespace {
 
 constexpr std::pair<std::string_view, style> style_names[] = {{"northern", style::northern}, {"southern", style::southern}, {"arab", style::arab}, {"east_asian", style::east_asian}, {"indian", style::indian}, {"african", style::african}, {"new_world", style::new_world}};
+constexpr std::pair<std::string_view, craft> craft_names[] = {{"nordic", craft::nordic}, {"longhouse", craft::longhouse}, {"camp", craft::camp}};
 constexpr std::pair<std::string_view, faith> faith_names[] = {{"church", faith::church}, {"mosque", faith::mosque}, {"temple", faith::temple}, {"pagoda", faith::pagoda}, {"none", faith::none}};
 
 template<typename T>
@@ -45,6 +46,11 @@ std::optional<style> peoples::houses_of(std::string_view culture, std::string_vi
 	return own ? own : look_up(houses, group);
 }
 
+craft peoples::craft_of(std::string_view culture, std::string_view group) const {
+	auto own = look_up(crafts, culture);
+	return (own ? own : look_up(crafts, group)).value_or(craft::usual);
+}
+
 std::optional<faith> peoples::faith_of(std::string_view religion) const {
 	return look_up(faiths, religion);
 }
@@ -71,10 +77,12 @@ bool read_peoples(std::string_view text, peoples& p, std::string& wrong) {
 		bool good = false;
 		if(parts[0] == "houses")
 			good = sort_in(parts, style_names, p.houses, why);
+		else if(parts[0] == "build")
+			good = sort_in(parts, craft_names, p.crafts, why);
 		else if(parts[0] == "faith")
 			good = sort_in(parts, faith_names, p.faiths, why);
 		else
-			why = "a line starts with houses or faith, not \"" + std::string(parts[0]) + "\"";
+			why = "a line starts with houses, build or faith, not \"" + std::string(parts[0]) + "\"";
 		if(!good) {
 			p = peoples{};
 			wrong = "line " + std::to_string(number) + ": " + why;

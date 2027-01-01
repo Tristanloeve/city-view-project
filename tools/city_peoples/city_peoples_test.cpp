@@ -19,12 +19,13 @@ int main(int argc, char** argv) {
 	peoples p;
 	std::string wrong;
 	// files that must be turned down
-	for(auto text : {"houses", "houses northern", "houses gothic german", "faith mosque", "faith northern sunni", "roofs flat arab", "houses arab arab arab", "faith church coptic\nfaith none coptic"}) {
-		check(!read_peoples(text, p, wrong) && p.houses.empty() && p.faiths.empty(), text);
+	for(auto text : {"houses", "houses northern", "houses gothic german", "faith mosque", "faith northern sunni", "build gothic german", "build camp", "roofs flat arab", "houses arab arab arab", "faith church coptic\nfaith none coptic"}) {
+		check(!read_peoples(text, p, wrong) && p.houses.empty() && p.crafts.empty() && p.faiths.empty(), text);
 	}
 	check(read_peoples("\xEF\xBB\xBF# remark\r\n\r\nhouses arab semitic # more\r\nhouses african nubian\r\nfaith none coptic", p, wrong), "a good file was turned down");
 	check(p.houses_of("misri", "semitic") == style::arab, "a culture takes after its group");
 	check(p.houses_of("nubian", "semitic") == style::african, "a culture goes before its group");
+	check(read_peoples("build camp plains\nbuild longhouse iroquois", p, wrong) && p.craft_of("iroquois", "plains") == craft::longhouse && p.craft_of("sioux", "plains") == craft::camp && p.craft_of("danish", "scandinavian") == craft::usual, "a way of their own");
 	check(!p.houses_of("danish", "scandinavian") && !p.faith_of("semitic"), "unknown names stay unknown");
 
 	if(argc != 2) {
@@ -43,6 +44,7 @@ int main(int argc, char** argv) {
 		{"bengali", "indo_iranian", style::indian}, {"japanese", "far_east_asian", style::east_asian}, {"chechen", "caucasian", style::arab}, {"finnish", "finnougric", style::northern}}; // HPM
 	for(auto const& k : known)
 		check(p.houses_of(k.culture, k.group) == k.is, k.culture);
+	check(p.craft_of("iroquois", "native_north_american") == craft::longhouse && p.craft_of("cherokee", "native_north_american") == craft::usual, "longhouses for the Iroquois alone");
 	check(p.faith_of("zaydi") == faith::mosque && p.faith_of("inti") == faith::temple && p.faith_of("protestant") == faith::church, "religions");
 	std::printf("%zu peoples, %zu religions, %d wrong\n", p.houses.size(), p.faiths.size(), bad);
 	return bad ? 1 : 0;

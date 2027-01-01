@@ -210,9 +210,12 @@ city_flavour::town flavour_of(sys::state& state, dcon::province_id p, int32_t id
 	city_flavour::town found;
 	auto culture = state.world.province_get_dominant_culture(p);
 	auto people = culture ? std::string(state.to_string_view(state.world.culture_get_name(culture))) : std::string{};
+	bool told = false;
 	for(auto& k : packs_here(state)) {
-		if(auto c = k.crafts.find(people); c != k.crafts.end() && s.manner == city_gen::craft::usual)
+		if(auto c = k.crafts.find(people); c != k.crafts.end() && !told) { // goes before peoples.txt
 			s.manner = c->second;
+			told = true;
+		}
 		if(auto t = k.towns.find(id); t != k.towns.end() && s.errands.empty()) {
 			found = std::move(t->second);
 			if(found.land)
@@ -278,6 +281,7 @@ city_gen::site site_of(sys::state& state, dcon::province_id p) {
 			s.houses = *h;
 		else
 			unknown("culture", std::string(people) + "\" or group \"" + std::string(kin));
+		s.manner = known.craft_of(people, kin);
 	}
 	if(overseas && s.houses == style::northern)
 		s.houses = style::new_world;

@@ -6,9 +6,8 @@
 
 needs vinlander
 
-# how each people builds, wherever it is the largest in the province
+# how each people builds, wherever it is the largest in the province; the longhouses of the Iroquois are in peoples.txt
 build nordic vinlander afro_germanic rohnnst
-build longhouse iroquois
 build camp algonquin sioux inuit native_american_minor
 
 # ---------- the old colony by the gulf ----------

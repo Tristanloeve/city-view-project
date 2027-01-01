@@ -17,10 +17,10 @@ constexpr landmark_facts facts[] = {
 	{"cathedral", standing::town, 36.f, 76.f},
 	{"stave_church", standing::town, 17.f, 30.f},
 	{"citadel", standing::edge, 76.f, 24.f},
-	{"lighthouse", standing::shore, 16.f, 38.f},
+	{"lighthouse", standing::shore, 16.f, 33.f},
 	{"fishing_huts", standing::shore, 34.f, 12.f},
-	{"trading_post", standing::town, 38.f, 16.f},
-	{"longhouse", standing::town, 27.f, 13.f},
+	{"trading_post", standing::town, 38.f, 12.f},
+	{"longhouse", standing::town, 27.f, 9.f},
 	{"grain_elevator", standing::shore, 30.f, 42.f},
 	{"mine", standing::edge, 38.f, 34.f},
 	{"longship_hall", standing::town, 24.f, 20.f}};
