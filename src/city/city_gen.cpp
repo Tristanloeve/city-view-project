@@ -209,6 +209,31 @@ look_of look_for(style s) {
 	}
 }
 
+look_of look_for(style s, craft c) {
+	auto l = look_for(s);
+	if(c == craft::usual)
+		return l;
+	l.flat = l.grid = l.stone_walls = false;
+	if(c == craft::nordic) { // painted boards, and turf or tarred shingles on the roof
+		l.wall = {hex(0x8f3b2b), hex(0x9c4433), hex(0xd3a446), hex(0xe8e2d2), hex(0x7f3327), hex(0x6a5743)};
+		l.roof = {hex(0x6f7b45), hex(0x4d4a47), hex(0x9c5743), hex(0x5a5550)};
+		l.paving = hex(0xc4b697);
+		l.street = hex(0xa39a84);
+		l.apart = .55f;
+		l.pitch = .52f;
+		l.crooked = .08f;
+		return l;
+	}
+	l.wall = c == craft::longhouse ? std::array<rgb, 6>{hex(0x7b6248), hex(0x84694c), hex(0x735a42), hex(0x8d7252), hex(0x6c553e), hex(0x7f6a50)} : std::array<rgb, 6>{hex(0xb59c74), hex(0xa58a62), hex(0xc4ac84), hex(0x8f7656), hex(0xbca47c), hex(0x9c825c)};
+	l.roof = {l.wall[0], l.wall[1], l.wall[2], l.wall[4]};
+	l.paving = hex(0xa99a74);
+	l.street = hex(0x9a8862);
+	l.apart = .85f;
+	l.pitch = .5f;
+	l.crooked = .3f;
+	return l;
+}
+
 struct soil_of {
 	std::array<rgb, 5> field;
 	rgb wild_low, wild_high;
@@ -520,6 +545,7 @@ struct block {
 struct builder {
 	site const s;
 	look_of const look;
+	look_of const timber; // what takes the place of huts when a town grows
 	soil_of const soil;
 	dice d;
 	uint32_t const seed;
@@ -537,8 +563,13 @@ struct builder {
 	std::vector<int16_t> trees, earth;
 	std::vector<uint32_t> earth_ix;
 	plan kept;
+	struct plot_kept {
+		vec at;
+		float room;
+	};
+	std::vector<plot_kept> landmarks;
 
-	explicit builder(site const& where) : s(where), look(look_for(where.houses)), soil(soil_for(where.soil)), d(where.seed), seed(scramble(where.seed ^ 0x51ed270bu)) { }
+	explicit builder(site const& where) : s(where), look(look_for(where.houses, where.manner)), timber(look_for(where.houses, craft::nordic)), soil(soil_for(where.soil)), d(where.seed), seed(scramble(where.seed ^ 0x51ed270bu)) { }
 
 	// ----- lie of the land -----
 
@@ -925,6 +956,49 @@ struct builder {
 				}
 	}
 
+	// Landmarks a flavour pack asks for. Its own dice again, so a town without any stays what it was.
+	void place_landmarks() {
+		dice e(seed + 78);
+		for(auto const& w : s.errands) {
+			std::optional<place> found;
+			for(int32_t n = 0; n < 1400 && !found; ++n) {
+				bool shore_side = w.where == standing::shore && s.coast && n < 900;
+				vec q, face;
+				if(shore_side) {
+					float v = (e.chance(.5f) ? 1.f : -1.f) * e.in(90.f, 620.f + float(n));
+					q = shore_at(v) - sea_dir * (w.room * .9f);
+					face = sea_dir;
+				} else {
+					float a = e.in(0.f, 2.f * pi), r = w.where == standing::town ? e.in(w.room + 58.f, 290.f + float(n) * .05f) : wall_radius + glacis() + w.room + e.in(15.f, 180.f + float(n));
+					q = vec{std::cos(a), std::sin(a)} * r;
+					face = q * -1.f;
+				}
+				auto clear_of = [&](std::vector<place> const& l, float room) { return std::all_of(l.begin(), l.end(), [&](place const& o) { return length(vec{o.x, o.y} - q) > room; }); };
+				auto clear_of_rails = [&]() {
+					for(auto const& r : kept.rails)
+						for(size_t i = 1; i < r.size(); ++i)
+							if(to_segment(q, {r[i - 1].x, r[i - 1].y}, {r[i].x, r[i].y}) < w.room + 14.f)
+								return false;
+					return true;
+				};
+				if(std::abs(q.x) > half_size - 150.f || std::abs(q.y) > half_size - 150.f || length(q) < w.room + 50.f || to_river(q) < w.room + 8.f || to_sea(q) < w.room * (shore_side ? .6f : 1.1f))
+					continue;
+				if(to_road(q) < w.room * .8f + 7.f || under_wall(q, w.room * .8f) || !clear_of_rails() || !clear_of(kept.works, w.room + 72.f) || !clear_of(kept.yards, w.room + 64.f) || !clear_of(kept.posts, w.room + 5.f))
+					continue;
+				if(!std::all_of(landmarks.begin(), landmarks.end(), [&](plot_kept const& o) { return length(o.at - q) > o.room + w.room + 12.f; }))
+					continue;
+				found = facing(q, face);
+				landmarks.push_back({q, w.room});
+				keep_clear(q, w.room);
+				for(auto* l : {&kept.friends, &kept.foes, &kept.fires})
+					for(size_t i = l->size(); i-- > 0;)
+						if(l->size() > 3 && length(vec{(*l)[i].x, (*l)[i].y} - q) < w.room + 55.f)
+							l->erase(l->begin() + std::ptrdiff_t(i));
+			}
+			kept.landmarks.push_back(found);
+		}
+	}
+
 	void light_streets() { // lamps in turn on either side, drawn from no dice so that the town stays what it was
 		constexpr float apart = 20.f, cell = 14.f; // no two closer than this, which leaves room for one in a cell
 		constexpr int32_t n = int32_t(2.f * half_size / cell) + 1;
@@ -970,18 +1044,58 @@ struct builder {
 		return under_wall(p, 12.f) ? int16_t(1) : int16_t(0);
 	}
 
+	void bark_hall(heap& h, std::array<vec, 4> r) { // poles bent into an arch and covered with bark
+		if(length(r[1] - r[0]) < length(r[2] - r[1]))
+			r = {r[1], r[2], r[3], r[0]};
+		constexpr int32_t n = 6;
+		float half = length(r[2] - r[1]) * .5f, low = 1.7f, rise = half * .95f;
+		rgb skin = scaled(look.wall[size_t(d.pick(6))], d.in(.9f, 1.08f));
+		h.sides(ring(r), 0.f, ring(r), low, skin);
+		vec a = between(r[1], r[2], .5f), b = between(r[0], r[3], .5f);
+		for(int32_t k = 0; k < n; ++k) {
+			auto at = [&](int32_t i, bool far_end) {
+				float t = float(i) / float(n) * pi;
+				return point{between(far_end ? r[1] : r[0], far_end ? r[2] : r[3], .5f - .5f * std::cos(t)), low + rise * std::sin(t)};
+			};
+			h.quad(at(k, false), at(k, true), at(k + 1, true), at(k + 1, false), scaled(skin, k % 2 ? 1.07f : .96f));
+			h.quad({a, low}, at(k + 1, true), at(k, true), at(k, true), skin);
+			h.quad({b, low}, at(k, false), at(k + 1, false), at(k + 1, false), skin);
+		}
+	}
+
+	void tents(heap& h, std::array<vec, 4> const& r) { // of hides or bark, two or three together
+		vec c = between(r[0], r[2], .5f), u = unit(r[1] - r[0]);
+		int32_t n = 2 + d.pick(2);
+		for(int32_t i = 0; i < n; ++i) {
+			vec p = c + u * ((float(i) - float(n - 1) * .5f) * 7.5f) + left_of(u) * d.in(-2.f, 2.f);
+			float wide = d.in(2.2f, 3.1f), turn = d.in(0.f, 1.f);
+			if(to_water(p) < 4.f)
+				continue;
+			h.sides(circle(p, wide, 8, turn), 0.f, circle(p, .22f, 8, turn), wide * d.in(1.45f, 1.8f), scaled(look.wall[size_t(d.pick(6))], d.in(.92f, 1.08f)));
+		}
+	}
+
 	void house(std::array<vec, 4> const& r, float deep_by, int32_t floors, float from, float to) {
 		vec c = between(r[0], r[2], .5f);
 		heap& h = heap_at(c);
 		h.life = {from <= float(always) ? always : as_year(from), to > float(last_year) ? never : as_year(to), wall_rule(c)};
+		bool old_ways = s.manner == craft::longhouse || s.manner == craft::camp;
+		if(old_ways && floors < 2) {
+			if(s.manner == craft::longhouse)
+				bark_hall(h, r);
+			else
+				tents(h, r);
+			return;
+		}
+		look_of const& way = old_ways ? timber : look;
 		uint32_t mark = d.next();
-		rgb wall = scaled(look.wall[size_t(d.pick(6))], d.in(.93f, 1.05f)), roof = scaled(look.roof[size_t(d.pick(4))], d.in(.92f, 1.06f));
+		rgb wall = scaled(way.wall[size_t(d.pick(6))], d.in(.93f, 1.05f)), roof = scaled(way.roof[size_t(d.pick(4))], d.in(.92f, 1.06f));
 		float storey = d.in(2.9f, 3.5f), eave = storey * float(floors) + .4f;
 		windows w{storey, 1, mark, eave};
-		if(look.flat || (floors > 3 && d.chance(.35f)))
-			h.box(ring(r), 0.f, eave + .7f, wall, look.flat ? roof : hex(0x686560), w);
+		if(way.flat || (floors > 3 && d.chance(.35f)))
+			h.box(ring(r), 0.f, eave + .7f, wall, way.flat ? roof : hex(0x686560), w);
 		else
-			h.gable(r, eave, std::clamp(deep_by * look.pitch, 1.5f, 6.5f), wall, roof, w);
+			h.gable(r, eave, std::clamp(deep_by * way.pitch, 1.5f, 6.5f), wall, roof, w);
 	}
 
 	void terraces(shape const& plot, block const& b) {
@@ -1022,7 +1136,7 @@ struct builder {
 				if(!dry(r, 5.f) || (look.apart > .8f && d.chance(.3f)))
 					continue;
 				int32_t low = out < 250.f ? 2 + d.pick(2) : 1 + d.pick(2), high = 3 + d.pick(3);
-				if(s.houses == style::african || s.houses == style::east_asian) {
+				if(s.houses == style::african || s.houses == style::east_asian || s.manner == craft::longhouse || s.manner == craft::camp) {
 					low = 1;
 					high = 2 + d.pick(2);
 				}
@@ -1030,6 +1144,8 @@ struct builder {
 					std::array<vec, 4> y = r;
 					vec c = between(r[0], r[2], .5f) + in * 1.5f;
 					float hw = std::min(width * .5f - 1.2f, d.in(4.f, 6.5f)), hd = deep_by * d.in(.3f, .42f);
+					if(s.manner == craft::longhouse) // as long as the yard has room for
+						hw = width * .5f - 1.2f;
 					if(hw < 2.f)
 						continue;
 					y = {c - t * hw - in * hd, c + t * hw - in * hd, c + t * hw + in * hd, c - t * hw + in * hd};
@@ -1125,6 +1241,9 @@ struct builder {
 	bool reserved(vec p) const {
 		for(auto const& w : kept.works)
 			if(std::abs(w.x - p.x) < 62.f && std::abs(w.y - p.y) < 62.f)
+				return true;
+		for(auto const& l : landmarks)
+			if(length(l.at - p) < l.room)
 				return true;
 		for(auto const& r : kept.rails)
 			for(size_t i = 1; i < r.size(); ++i)
@@ -1379,6 +1498,7 @@ town make(site const& s) {
 	for(auto const& c : b.cells)
 		b.divide(c, 0);
 	b.set_aside();
+	b.place_landmarks();
 	b.light_streets();
 	b.build();
 	b.clear_posts();

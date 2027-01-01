@@ -1,0 +1,29 @@
+name: City flavour
+
+# Reads the flavour packs the way the game does, checks that their landmarks find a place, and draws some of the towns, without the game.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['assets/city/flavour/**', 'src/city/city_flavour.*', 'src/city/city_landmarks.*', 'src/city/city_g*', 'src/city/city_life.*', 'tools/city_flavour/**', '.github/workflows/city-flavour.yml']
+
+jobs:
+  vinland:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        sparse-checkout: |
+          assets/city/flavour
+          src/city
+          tools/city_flavour
+          dependencies/stb
+    - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglew-dev libglm-dev libglfw3-dev libgl1-mesa-dri xvfb xauth
+    - run: clang++ -std=c++20 -O2 -Wall -Wextra -I src/city -I /usr/include/GL -isystem dependencies/stb tools/city_flavour/city_flavour_look.cpp src/city/city_flavour.cpp src/city/city_landmarks.cpp src/city/city_gl.cpp src/city/city_life.cpp src/city/city_gen.cpp -pthread -lGLEW -lglfw -lGL -o city_flavour_look
+    - run: ./city_flavour_look check assets/city/flavour/vinland.txt tools/city_flavour/vinland_places.txt
+    - if: always()
+      run: mkdir pictures && xvfb-run -a ./city_flavour_look draw assets/city/flavour/vinland.txt tools/city_flavour/vinland_places.txt pictures tools/city_flavour/vinland_pictures.txt
+    - if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: vinland
+        path: pictures

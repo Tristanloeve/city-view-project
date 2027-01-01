@@ -1,6 +1,7 @@
 #include "city_scene.hpp"
 #include "city_life.hpp"
 #include "city_gen.hpp"
+#include "city_flavour.hpp"
 #include "city_peoples.hpp"
 #include "system_state.hpp"
 #include "text.hpp"
@@ -180,6 +181,66 @@ city_gen::peoples peoples_here(sys::state& state) {
 	return p;
 }
 
+// The flavour packs made for the game that is running, read anew for each invented town
+std::vector<city_flavour::pack> packs_here(sys::state& state) {
+	std::vector<city_flavour::pack> packs;
+	auto folder = simple_fs::open_directory(simple_fs::open_directory(simple_fs::open_directory(simple_fs::get_root(state.common_fs), NATIVE("assets")), NATIVE("city")), NATIVE("flavour"));
+	for(auto const& unopened : simple_fs::list_files(folder, NATIVE(".txt"))) {
+		auto file = simple_fs::open_file(unopened);
+		if(!file)
+			continue;
+		auto list = simple_fs::view_contents(*file);
+		city_flavour::pack p;
+		std::string wrong;
+		if(!city_flavour::read_pack(std::string_view(list.data, list.file_size), p, wrong)) {
+			state.console_log("City view: " + simple_fs::native_to_utf8(simple_fs::get_file_name(unopened)) + ", " + wrong);
+			continue;
+		}
+		bool meant = false;
+		for(auto c : state.world.in_culture)
+			meant = meant || state.to_string_view(c.get_name()) == p.needs;
+		if(meant)
+			packs.push_back(std::move(p));
+	}
+	return packs;
+}
+
+// Lets the packs have their say about a place. Gives back the town one of them describes, if any does.
+city_flavour::town flavour_of(sys::state& state, dcon::province_id p, int32_t id, city_gen::site& s) {
+	city_flavour::town found;
+	auto culture = state.world.province_get_dominant_culture(p);
+	auto people = culture ? std::string(state.to_string_view(state.world.culture_get_name(culture))) : std::string{};
+	for(auto& k : packs_here(state)) {
+		if(auto c = k.crafts.find(people); c != k.crafts.end() && s.manner == city_gen::craft::usual)
+			s.manner = c->second;
+		if(auto t = k.towns.find(id); t != k.towns.end() && s.errands.empty()) {
+			found = std::move(t->second);
+			if(found.land)
+				s.soil = *found.land;
+			for(auto const& l : found.landmarks)
+				s.errands.push_back({city_flavour::facts_of(l.what).where, city_flavour::facts_of(l.what).room});
+		}
+	}
+	return found;
+}
+
+// Landmarks and names of a town that a pack describes
+void settle_flavour(city_flavour::town const& t, city_gen::plan const& p, layout& l) {
+	if(!t.market.empty())
+		l.names.push_back(name_tag{t.market, 0.f, 0.f, 56.f});
+	for(size_t i = 0; i < t.landmarks.size() && i < p.landmarks.size(); ++i) {
+		auto const& w = t.landmarks[i];
+		auto const& at = p.landmarks[i];
+		if(!at)
+			continue;
+		l.landmarks.push_back({w.what, spot{at->x, at->y, at->turn}, w.people});
+		if(!w.name.empty())
+			l.names.push_back(name_tag{w.name, at->x, at->y, city_flavour::facts_of(w.what).height + 4.f, w.people > 0.f ? city_gen::year_of(w.people) : 0.f});
+	}
+	if(!t.harbour.empty() && !p.quay.empty())
+		l.names.push_back(name_tag{t.harbour, p.quay[0].x, p.quay[0].y, 14.f});
+}
+
 // What the game knows about a place, in the few words city_gen understands
 city_gen::site site_of(sys::state& state, dcon::province_id p) {
 	using namespace city_gen;
@@ -264,7 +325,9 @@ city_gen::site site_of(sys::state& state, dcon::province_id p) {
 bool load_town(sys::state& state, dcon::province_id p, int32_t id) {
 	auto town = town_file(state, id, ".city");
 	if(!town) {
-		auto t = city_gen::make(site_of(state, p));
+		auto s = site_of(state, p);
+		auto flavour = flavour_of(state, p, id, s);
+		auto t = city_gen::make(s);
 		auto pic = [](city_gen::picture const& i) { return picture{i.rgba.data(), i.size, i.size}; };
 		v.growth.clear();
 		static constexpr uint8_t nothing[4] = {0, 0, 0, 0}; // no land waits to be filled in here
@@ -273,8 +336,10 @@ bool load_town(sys::state& state, dcon::province_id p, int32_t id) {
 			lamps.emplace_back(q.x, q.y);
 		if(!v.gl.load(t.file.data(), t.file.size(), pic(t.land), pic(t.built), pic(t.mask), pic(t.far_land), picture{nothing, 1, 1}, lamps))
 			return false;
-		v.doings.move_to(layout_of(t.places));
-		name_places({}); // nobody has named anything here
+		auto here = layout_of(t.places);
+		settle_flavour(flavour, t.places, here);
+		v.doings.move_to(here);
+		name_places(here.names); // none unless a flavour pack has them
 		return true;
 	}
 	auto places = town_file(state, id, "_places.txt");
