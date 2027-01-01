@@ -1,13 +1,82 @@
 name: City look
 
-# Draws towns outside the game with a software graphics driver, so a change can be seen before anyone builds the game.
-# The pictures are kept with the run. Also checks the towns city_gen makes.
+# Checks invented towns and what the past does to a town, and draws some of them to pictures, all without the game.
 on:
+  workflow_dispatch:
   push:
-    paths: ['src/city/city_g*', 'src/city/city_li*', 'src/city/city_places.cpp', 'assets/city/*_lamps.txt', 'tools/city_gen/**', 'tools/city_look/**', '.github/workflows/city-look.yml']
+    paths: ['src/city/city_g*', 'src/city/city_life.*', 'src/city/city_places.cpp', 'assets/city/*_lamps.txt', 'tools/city_look/**', 'tools/city_gen/**', '.github/workflows/city-look.yml']
 
 jobs:
-  draw:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        sparse-checkout: |
+          assets/city
+          src/city
+          tools
+    - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglew-dev libglm-dev
+    - run: clang++ -std=c++20 -O1 -Wall -Wextra -fsanitize=address,undefined -I src/city -I /usr/include/GL tools/city_look/city_past_test.cpp src/city/city_life.cpp -o city_past_test
+    - run: ./city_past_test
+    - run: clang++ -std=c++20 -O2 -Wall -Wextra -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp -pthread -o city_gen_test
+    - run: ./city_gen_test check 1 60
+
+  pictures:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        sparse-checkout: |
+          assets/city
+          src/city
+          tools
+    - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglew-dev libglm-dev libglfw3-dev libgl1-mesa-dri xvfb python3-pil
+    - run: clang++ -std=c++20 -O2 -Wall -Wextra -I src/city -I /usr/include/GL tools/city_look/city_look.cpp src/city/city_gen.cpp src/city/city_gl.cpp src/city/city_life.cpp src/city/city_places.cpp -pthread -lglfw -lGLEW -lGL -o city_look
+    - name: Draw
+      shell: bash
+      run: |
+        mkdir -p look
+        python3 - <<'P'
+        from PIL import Image
+        for k in ('land', 'town', 'mask', 'far', 'zones'):
+            i = Image.open(f'assets/city/372_{k}.png').convert('RGBA')
+            open(f'assets/city/372_{k}.rgba', 'wb').write(i.tobytes())
+            open(f'assets/city/372_{k}.size', 'w').write(f'{i.width} {i.height}')
+        P
+        cat > pictures.txt <<'P'
+        look/north_-1.ppm made 11 0 1 60000 -1 1300 1
+        look/north_0.ppm made 11 0 1 60000 0 1300 1
+        look/north_3.ppm made 11 0 1 60000 3 1300 1
+        look/north_10.ppm made 11 0 1 60000 10 1300 1
+        look/copenhagen_-1.ppm real assets/city 372 120000 -1 1500 1
+        look/copenhagen_0.ppm real assets/city 372 120000 0 1500 1
+        look/copenhagen_3.ppm real assets/city 372 120000 3 1500 1
+        look/close_0.ppm made 11 0 1 60000 0 420 1
+        look/close_3.ppm made 11 0 1 60000 3 420 1
+        look/copenhagen_close_0.ppm real assets/city 372 120000 0 420 1
+        look/copenhagen_close_3.ppm real assets/city 372 120000 3 420 1
+        look/guard.ppm made 11 0 1 60000 0 75 0
+        look/guard_copenhagen.ppm real assets/city 372 120000 0 90 0
+        look/arab.ppm made 12 2 0 30000 0 1000 1
+        look/asia_small.ppm made 13 3 1 3000 0 690 1
+        look/night.ppm made 11 0 1 60000 0 420 3
+        P
+        export LIBGL_ALWAYS_SOFTWARE=1
+        xvfb-run -a xargs -P 4 -L 1 ./city_look < pictures.txt
+        python3 - <<'P'
+        import glob
+        from PIL import Image
+        for f in glob.glob('look/*.ppm'):
+            Image.open(f).save(f[:-3] + 'png')
+        P
+        rm look/*.ppm
+    - uses: actions/upload-artifact@v4
+      with:
+        name: city-look
+        path: look
+
+  lights:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -19,23 +88,11 @@ jobs:
         sparse-checkout: |
           assets/city
           src/city
-          tools/city_gen
-          tools/city_look
+          tools
           dependencies/stb
     - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglew-dev libglm-dev libglfw3-dev libgl1-mesa-dri xvfb xauth
-    - name: Build
-      run: |
-        c++ -std=c++20 -O2 -Wall -Wextra -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp -o city_gen_test &
-        c++ -std=c++20 -O2 -Wall -Wextra -I src/city -I /usr/include/GL -isystem dependencies/stb tools/city_look/city_look.cpp src/city/city_gl.cpp src/city/city_life.cpp src/city/city_places.cpp src/city/city_gen.cpp -lGLEW -lglfw -lGL -o city_look
-        wait
-    - if: matrix.list == 'street_lights'
-      run: ./city_gen_test check 1 60 || true
-    - if: matrix.list == 'street_lights'
-      run: |
-        for c in "g++ -O0" "g++ -O1" "g++ -O2" "g++ -O2 -fno-tree-vectorize" "clang++ -O2"; do
-          $c -std=c++20 -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp -o t && echo "== $c"; ./t check 1 12 || true
-        done
-    - run: mkdir pictures && xvfb-run -a ./city_look assets/city pictures tools/city_look/${{ matrix.list }}.txt
+    - run: clang++ -std=c++20 -O2 -Wall -Wextra -I src/city -I /usr/include/GL -isystem dependencies/stb tools/city_look/city_lights.cpp src/city/city_gl.cpp src/city/city_life.cpp src/city/city_places.cpp src/city/city_gen.cpp -pthread -lGLEW -lglfw -lGL -o city_lights
+    - run: mkdir pictures && xvfb-run -a ./city_lights assets/city pictures tools/city_look/${{ matrix.list }}.txt
     - if: always()
       uses: actions/upload-artifact@v4
       with:

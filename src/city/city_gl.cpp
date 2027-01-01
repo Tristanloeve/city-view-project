@@ -24,6 +24,17 @@ float alive(vec4 life) {
 }
 )";
 
+// How badly the spot p (x and z) was hit in the last war. Ruins are not in the town file:
+// the houses in a scar are pressed down to broken walls, and rise again as it heals.
+char const* const scar_fn = R"(
+uniform vec4 scars[12]; uniform int scar_count;
+float ruin(vec2 p) {
+	float r = 0.;
+	for(int i = 0; i < scar_count; ++i) r = max(r, scars[i].w * (1. - smoothstep(.6, 1., length(p - scars[i].xy) / scars[i].z)));
+	return r;
+}
+)";
+
 char const* const light_fn = R"(
 uniform vec3 sun_dir, sun_col, hemi_up, hemi_down, sky_top, sky_low, eye;
 uniform float night, time, fog_near, fog_far, snow;
@@ -66,7 +77,13 @@ out vec3 w, n, c, local, flat_n; out vec4 inf;
 void main() {
 	local = pos.xyz * .05; float up = alive(life); vec3 p = local; p.y *= up;
 	if(up < .004) p = vec3(0., -900., 0.);
-	w = (place * vec4(p, 1.)).xyz; flat_n = nrm.xyz; n = mat3(place) * nrm.xyz; c = col.rgb; inf = info; gl_Position = vp * vec4(w, 1.);
+	w = (place * vec4(p, 1.)).xyz; flat_n = nrm.xyz; n = mat3(place) * nrm.xyz; c = col.rgb; inf = info;
+	float hurt = ruin(w.xz);
+	if(hurt > 0. && up >= .004) {
+		float left = fract(sin(dot(floor(w.xz * 2. + .5), vec2(12.9898, 78.233))) * 43758.5453);
+		w.y = mix(w.y, min(w.y, .7 + 6. * left * left), hurt); c = mix(c, vec3(.045, .04, .035) * (.6 + left), .78 * hurt); inf.y *= step(hurt, .4);
+	}
+	gl_Position = vp * vec4(w, 1.);
 }
 )";
 char const* const town_fs = R"(
@@ -132,7 +149,7 @@ void main() {
 		vec4 zn = texture(zone, q); float rising = dot(zn, zones * (1. - zones)) * 4.;
 		t = max(t, smoothstep(.45, .55, dot(zn, zones) + (ns(w.xz * .02) - .5) * rising * .8));
 		vec3 tw = texture(town, q).rgb; tw *= .9 + .2 * ns(w.xz * .8); c *= .92 + .16 * ns(w.xz * .35);
-		c = mix(c, tw, t); paved = t; c = mix(c, vec3(.1, .2, .19), smoothstep(.3, .7, k.b) * smoothstep(.3, .9, walls));
+		c = mix(c, tw, t); paved = t; c *= 1. - .55 * ruin(w.xz) * t * (.7 + .6 * ns(w.xz * .15)); c = mix(c, vec3(.1, .2, .19), smoothstep(.3, .7, k.b) * smoothstep(.3, .9, walls));
 	}
 	float wet = smoothstep(.03, .085, c.b - c.r); vec3 add = vec3(0.);
 	if(wet > .01) {
@@ -142,7 +159,7 @@ void main() {
 		add = wet * (mix(sky_low, sky_top, clamp(r.y * 1.4, 0., 1.)) * fr + sun_col / 3. * min(pow(max(dot(r, sun_dir), 0.), 160.) * .9, .55) * fade); c = mix(c, c * (1. - fr), wet);
 	}
 	c = mix(whiten(c, vec3(0., 1., 0.), w, 1. - .5 * paved * (1. - smoothstep(.0, .05, c.g - c.r))), c, wet);
-	o = finish(lit(c, vec3(0., 1., 0.), w) + add + c * street_light(w) * paved * (1. - wet), w);
+	o = finish(lit(c, vec3(0., 1., 0.), w) + add + c * street_light(w) * paved * (1. - wet) * (1. - ruin(w.xz)), w);
 }
 )";
 char const* const sky_vs = R"(
@@ -184,7 +201,7 @@ char const* const lamp_vs = R"(
 layout(location = 0) in vec3 pos; layout(location = 1) in vec4 nrm; layout(location = 2) in vec2 where; layout(location = 3) in vec4 life;
 uniform mat4 vp; uniform vec3 eye; uniform float gas, electric; out vec3 w, n; out float top;
 void main() {
-	float up = alive(life) * gas; vec3 foot = vec3(where.x, 0., -where.y); w = foot + vec3(pos.x, pos.y * mix(3.6, 6.4, electric) * up, pos.z); n = nrm.xyz; top = nrm.w;
+	vec3 foot = vec3(where.x, 0., -where.y); float up = alive(life) * gas * (1. - smoothstep(.15, .5, ruin(foot.xz))); w = foot + vec3(pos.x, pos.y * mix(3.6, 6.4, electric) * up, pos.z); n = nrm.xyz; top = nrm.w;
 	gl_Position = up < .01 || distance(foot, eye) > 900. ? vec4(2., 2., 2., 1.) : vp * vec4(w, 1.);
 }
 )";
@@ -198,7 +215,7 @@ layout(location = 2) in vec2 where; layout(location = 3) in vec4 life;
 uniform mat4 vp; uniform vec3 eye, cam_right, cam_up; uniform float gas, electric, time; out vec2 uv; out vec3 w; out float power;
 void main() {
 	uv = vec2(gl_VertexID == 1 || gl_VertexID == 2 || gl_VertexID == 4 ? 1. : -1., gl_VertexID == 2 || gl_VertexID == 4 || gl_VertexID == 5 ? 1. : -1.);
-	float up = alive(life) * gas; w = vec3(where.x, mix(3.4, 6.1, electric) * up, -where.y); float far = distance(w, eye), least = far * .0024, r = max(mix(1.1, 1.7, electric), least);
+	float up = alive(life) * gas * (1. - smoothstep(.15, .5, ruin(vec2(where.x, -where.y)))); w = vec3(where.x, mix(3.4, 6.1, electric) * up, -where.y); float far = distance(w, eye), least = far * .0024, r = max(mix(1.1, 1.7, electric), least);
 	float flicker = 1. - .12 * (1. - electric) * (.5 + .5 * sin(time * 5. + where.x * 3.1 + where.y * 1.7));
 	power = up * flicker * mix(1., .55, smoothstep(600., 3500., far)); w += normalize(eye - w) * .7 + (cam_right * uv.x + cam_up * uv.y) * r;
 	gl_Position = power < .01 ? vec4(2., 2., 2., 1.) : vp * vec4(w, 1.);
@@ -218,6 +235,12 @@ void u1(GLuint p, char const* n, float v) { glUniform1f(glGetUniformLocation(p, 
 void u3(GLuint p, char const* n, glm::vec3 v) { glUniform3fv(glGetUniformLocation(p, n), 1, glm::value_ptr(v)); }
 void um(GLuint p, char const* n, glm::mat4 const& m) { glUniformMatrix4fv(glGetUniformLocation(p, n), 1, GL_FALSE, glm::value_ptr(m)); }
 void ui(GLuint p, char const* n, int32_t v) { glUniform1i(glGetUniformLocation(p, n), v); }
+void set_scars(GLuint p, look const& l) {
+	glm::vec4 s[most_scars]; int32_t n = 0;
+	for(auto const& q : l.scars) if(q.w > 0.f && q.z > 0.f) s[n++] = glm::vec4(q.x, -q.y, q.z, q.w);
+	if(n) glUniform4fv(glGetUniformLocation(p, "scars"), n, glm::value_ptr(s[0]));
+	ui(p, "scar_count", n);
+}
 } // namespace
 
 GLuint renderer::program(char const* vs, char const* fs) {
@@ -228,8 +251,8 @@ GLuint renderer::program(char const* vs, char const* fs) {
 		return s;
 	};
 	bool lights = fs != none_fs;
-	std::string v = std::string(head) + (vs == sky_vs ? "uniform vec3 eye_pos;\n" : life_fn) + vs;
-	std::string f = std::string(head) + (fs == ground_fs ? "uniform float year, walls; uniform vec4 zones;\n" : "") + (lights ? light_fn : "") + (lights && fs != plain_fs && fs != sky_fs && fs != smoke_fs ? lamp_fn : "") + fs;
+	std::string v = std::string(head) + (vs == sky_vs ? "uniform vec3 eye_pos;\n" : std::string(life_fn) + (vs == town_vs || vs == lamp_vs || vs == glow_vs ? scar_fn : "")) + vs;
+	std::string f = std::string(head) + (fs == ground_fs ? "uniform float year, walls; uniform vec4 zones;\n" + std::string(scar_fn) : "") + (lights ? light_fn : "") + (lights && fs != plain_fs && fs != sky_fs && fs != smoke_fs ? lamp_fn : "") + fs;
 	auto a = one(GL_VERTEX_SHADER, v), b = one(GL_FRAGMENT_SHADER, f); auto p = glCreateProgram(); glAttachShader(p, a); glAttachShader(p, b); glLinkProgram(p);
 	GLint ok = 0; glGetProgramiv(p, GL_LINK_STATUS, &ok);
 	if(!ok) { char log[2048]; glGetProgramInfoLog(p, 2048, nullptr, log); message += log; }
@@ -371,8 +394,9 @@ void renderer::common(GLuint p, glm::mat4 const& vp, look const& l) {
 }
 
 void renderer::scene(glm::mat4 const& vp, look const& l, bool shadow) {
-	auto p = shadow ? p_town_s : p_town; common(p, vp, l); glBindVertexArray(vao); auto place = glGetUniformLocation(p, "place");
+	auto p = shadow ? p_town_s : p_town; common(p, vp, l); set_scars(p, l); glBindVertexArray(vao); auto place = glGetUniformLocation(p, "place");
 	for(auto const& q : parts) { glUniformMatrix4fv(place, 1, GL_FALSE, glm::value_ptr(glm::translate(glm::mat4(1.f), glm::vec3(q.x, 0.f, q.z)))); glDrawElementsBaseVertex(GL_TRIANGLES, GLsizei(q.count), GL_UNSIGNED_INT, reinterpret_cast<void*>(size_t(q.first) * 4), GLint(q.base)); }
+	ui(p, "scar_count", 0); // what the game puts here stands whole
 	glVertexAttrib4f(1, 0.f, 9999.f, 0.f, 0.f); int32_t bound = -1;
 	for(auto const& t : things) {
 		if(t.model < 0 || size_t(t.model) >= models.size() || models[size_t(t.model)].count == 0) continue;
@@ -403,8 +427,8 @@ void renderer::draw(int32_t width, int32_t height, camera const& c, look const& 
 	glBindFramebuffer(GL_FRAMEBUFFER, shadow_fbo); glViewport(0, 0, shadow_size, shadow_size); glClear(GL_DEPTH_BUFFER_BIT); scene(shadow_vp, l, true);
 
 	glBindFramebuffer(GL_FRAMEBUFFER, target); glViewport(0, 0, width, height); glClear(GL_DEPTH_BUFFER_BIT); glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, shadow_tex); glActiveTexture(GL_TEXTURE6); glBindTexture(GL_TEXTURE_2D, lamp_map); scene(vp, l, false);
-	bool lamps = l.gas > .01f && lamp_count > 0; if(lamps) { common(p_lamp, vp, l); glBindVertexArray(lamp_vao); glDrawArraysInstanced(GL_TRIANGLES, 0, lamp_verts, lamp_count); }
-	common(p_ground, vp, l); char const* names[] = {"land", "town", "mask", "outer"}; for(int i = 0; i < 4; ++i) { glActiveTexture(GLenum(GL_TEXTURE0 + i)); glBindTexture(GL_TEXTURE_2D, tex[i]); ui(p_ground, names[i], i); } glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_2D, tex[4]); ui(p_ground, "zone", 5);
+	bool lamps = l.gas > .01f && lamp_count > 0; if(lamps) { common(p_lamp, vp, l); set_scars(p_lamp, l); glBindVertexArray(lamp_vao); glDrawArraysInstanced(GL_TRIANGLES, 0, lamp_verts, lamp_count); }
+	common(p_ground, vp, l); set_scars(p_ground, l); char const* names[] = {"land", "town", "mask", "outer"}; for(int i = 0; i < 4; ++i) { glActiveTexture(GLenum(GL_TEXTURE0 + i)); glBindTexture(GL_TEXTURE_2D, tex[i]); ui(p_ground, names[i], i); } glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_2D, tex[4]); ui(p_ground, "zone", 5);
 	glBindVertexArray(sheet_vao); u1(p_ground, "extent", half_size); ui(p_ground, "wide", 0); glDrawArrays(GL_TRIANGLES, 0, 6); u1(p_ground, "extent", 22000.f); ui(p_ground, "wide", 1); glDrawArrays(GL_TRIANGLES, 0, 6);
 	common(p_sky, vp, l); um(p_sky, "inv", glm::inverse(vp)); u3(p_sky, "eye_pos", eye); glBindVertexArray(empty_vao); glDrawArrays(GL_TRIANGLES, 0, 3);
 
@@ -412,7 +436,7 @@ void renderer::draw(int32_t width, int32_t height, camera const& c, look const& 
 	if(!smoke.empty() || glowing) {
 		GLint sr = 0, dr = 0, sa = 0, da = 0; glGetIntegerv(GL_BLEND_SRC_RGB, &sr); glGetIntegerv(GL_BLEND_DST_RGB, &dr); glGetIntegerv(GL_BLEND_SRC_ALPHA, &sa); glGetIntegerv(GL_BLEND_DST_ALPHA, &da);
 		glm::vec3 cam_right(view[0][0], view[1][0], view[2][0]), cam_up(view[0][1], view[1][1], view[2][1]); glEnable(GL_BLEND); glDepthMask(GL_FALSE);
-		if(glowing) { common(p_glow, vp, l); u3(p_glow, "cam_right", cam_right); u3(p_glow, "cam_up", cam_up); glBindVertexArray(glow_vao); glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE); glDrawArraysInstanced(GL_TRIANGLES, 0, 6, lamp_count); }
+		if(glowing) { common(p_glow, vp, l); set_scars(p_glow, l); u3(p_glow, "cam_right", cam_right); u3(p_glow, "cam_up", cam_up); glBindVertexArray(glow_vao); glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE); glDrawArraysInstanced(GL_TRIANGLES, 0, 6, lamp_count); }
 		common(p_smoke, vp, l); u3(p_smoke, "cam_right", cam_right); u3(p_smoke, "cam_up", cam_up);
 		glBindVertexArray(smoke_vao); glBindBuffer(GL_ARRAY_BUFFER, smoke_vbo); glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(smoke.size() * sizeof(puff)), smoke.data(), GL_STREAM_DRAW); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
 		glDrawArraysInstanced(GL_TRIANGLES, 0, 6, GLsizei(smoke.size() * 16)); glDepthMask(GL_TRUE); glDisable(GL_BLEND); glBlendFuncSeparate(GLenum(sr), GLenum(dr), GLenum(sa), GLenum(da)); glBindBuffer(GL_ARRAY_BUFFER, 0);

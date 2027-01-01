@@ -1,6 +1,7 @@
 #include "city_scene.hpp"
 #include "city_life.hpp"
 #include "city_gen.hpp"
+#include "city_peoples.hpp"
 #include "system_state.hpp"
 #include "text.hpp"
 #include "demographics.hpp"
@@ -150,6 +151,7 @@ layout layout_of(city_gen::plan const& p) {
 	l.bastions = spots(p.bastions);
 	l.outworks = spots(p.outworks);
 	l.fires = spots(p.fires);
+	l.posts = spots(p.posts);
 	l.friends = spots(p.friends);
 	l.foes = spots(p.foes);
 	for(auto const& r : p.rails)
@@ -162,6 +164,22 @@ layout layout_of(city_gen::plan const& p) {
 	return l;
 }
 
+// How each people builds, read anew for each invented town. Empty if the file is missing or has a mistake.
+city_gen::peoples peoples_here(sys::state& state) {
+	city_gen::peoples p;
+	auto folder = simple_fs::open_directory(simple_fs::open_directory(simple_fs::get_root(state.common_fs), NATIVE("assets")), NATIVE("city"));
+	auto file = simple_fs::open_file(folder, NATIVE("peoples.txt"));
+	if(!file) {
+		state.console_log("City view: peoples.txt is missing from assets/city");
+		return p;
+	}
+	auto list = simple_fs::view_contents(*file);
+	std::string wrong;
+	if(!city_gen::read_peoples(std::string_view(list.data, list.file_size), p, wrong))
+		state.console_log("City view: peoples.txt, " + wrong);
+	return p;
+}
+
 // What the game knows about a place, in the few words city_gen understands
 city_gen::site site_of(sys::state& state, dcon::province_id p) {
 	using namespace city_gen;
@@ -172,40 +190,36 @@ city_gen::site site_of(sys::state& state, dcon::province_id p) {
 	auto culture = state.world.province_get_dominant_culture(p);
 	auto group = culture ? state.world.culture_get_group_from_culture_group_membership(culture) : dcon::culture_group_id{};
 	auto religion = state.world.province_get_dominant_religion(p);
-	auto people = group ? state.to_string_view(state.world.culture_group_get_name(group)) : std::string_view{};
+	auto people = culture ? state.to_string_view(state.world.culture_get_name(culture)) : std::string_view{};
+	auto kin = group ? state.to_string_view(state.world.culture_group_get_name(group)) : std::string_view{};
 	auto belief = religion ? state.to_string_view(state.world.religion_get_name(religion)) : std::string_view{};
 	auto land = called(state.world.province_get_terrain(p)), continent = called(state.world.province_get_continent(p));
-	bool overseas = any(continent, {"america", "oceania"});
+	bool overseas = any(continent, {"america", "oceania", "australia"});
 
 	site s;
 	s.seed = state.world.province_get_provid(p);
 
-	if(any(belief, {"sunni", "shiite", "ibadi", "druze"}))
-		s.belief = faith::mosque;
-	else if(any(belief, {"mahayana", "gelugpa", "theravada", "shinto"}))
-		s.belief = faith::pagoda;
-	else if(any(belief, {"hindu", "sikh", "jain"}))
-		s.belief = faith::temple;
-	else if(any(belief, {"animist", "jewish"}))
-		s.belief = faith::none;
-
-	// "south_slavic" has to be asked for before the other Slavs, "southeast_asian" before the rest of Asia
-	if(any(people, {"diaspora", "american_cultures", "neo_european"}) && !any(people, {"latin"}))
+	auto const known = peoples_here(state);
+	auto unknown = [&](char const* what, std::string_view name) {
+		if(!known.houses.empty()) // otherwise the file is the trouble, and that has been said
+			state.console_log("City view: assets/city/peoples.txt has no " + std::string(what) + " \"" + std::string(name) + "\"");
+	};
+	if(!belief.empty()) {
+		if(auto f = known.faith_of(belief))
+			s.belief = *f;
+		else
+			unknown("religion", belief);
+	}
+	// where nobody lives, or nobody we know of, go by the map
+	s.houses = any(continent, {"africa"}) ? style::african : any(continent, {"asia"}) ? style::arab : style::northern;
+	if(!people.empty()) {
+		if(auto h = known.houses_of(people, kin))
+			s.houses = *h;
+		else
+			unknown("culture", std::string(people) + "\" or group \"" + std::string(kin));
+	}
+	if(overseas && s.houses == style::northern)
 		s.houses = style::new_world;
-	else if(any(people, {"african", "native", "oceanic", "pacific"}))
-		s.houses = style::african;
-	else if(any(people, {"east_asian"}))
-		s.houses = style::east_asian;
-	else if(any(people, {"south_asian"}))
-		s.houses = style::indian;
-	else if(any(people, {"arab", "turk", "iranian", "central_asian", "middle_east"}))
-		s.houses = style::arab;
-	else if(any(people, {"latin", "iberian", "italian", "levantine", "south_slavic", "romanian", "southern"}))
-		s.houses = style::southern;
-	else if(people.empty()) // nobody lives here, go by the map
-		s.houses = overseas ? style::new_world : any(continent, {"africa"}) ? style::african : any(continent, {"asia"}) ? style::arab : style::northern;
-	else
-		s.houses = overseas ? style::new_world : style::northern;
 
 	if(any(land, {"desert"}))
 		s.soil = ground::desert;
@@ -324,6 +338,22 @@ uint32_t colour_of(sys::state& state, dcon::nation_id n) {
 	return uint32_t(sys::int_red_from_int(c)) << 16 | uint32_t(sys::int_green_from_int(c)) << 8 | uint32_t(sys::int_blue_from_int(c));
 }
 
+// The game doesn't keep a province's history, only what follows from the last time it changed hands
+aftermath past_of(sys::state& state, dcon::province_id p) {
+	aftermath a;
+	float all = state.defines.years_of_nationalism, left = state.world.province_get_nationalism(p); // counts down from a peace treaty
+	if(all > 0.f && left > 0.f) {
+		a.conquest = std::max(0.f, all - left);
+		a.grip = std::min(1.f, left / all);
+		a.foreign = !state.world.province_get_is_owner_core(p);
+	}
+	if(auto d = state.world.province_get_last_control_change(p); d)
+		a.handover = std::max(0.f, float(state.current_date.to_raw_value() - d.to_raw_value()) / 365.f);
+	for(auto const& m : state.world.province_get_current_modifiers(p)) // in Divergences of Darkness and HPM
+		a.war_torn |= state.to_string_view(state.world.modifier_get_name(m.mod_id)) == "war_torn";
+	return a;
+}
+
 // Everything the view needs to know, read at the moment the rest of the interface reads it too
 happenings look_around(sys::state& state, dcon::province_id p) {
 	happenings h;
@@ -398,6 +428,8 @@ happenings look_around(sys::state& state, dcon::province_id p) {
 		h.foe_colour = colour_of(state, holder);
 	auto flying = h.taken ? holder : owner;
 	h.colour = h.rebels ? 0x8b1e1e : flying ? colour_of(state, flying) : 0x777777;
+
+	h.past = past_of(state, p);
 
 	float total = state.world.province_get_demographics(p, demographics::total);
 	h.anger = total > 0.f ? state.world.province_get_demographics(p, demographics::militancy) / total : 0.f;

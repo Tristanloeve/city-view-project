@@ -40,7 +40,8 @@ struct plan {
 	std::vector<place> navy, anchorage, blockade;
 	std::vector<place> bastions;  // on the wall, facing out
 	std::vector<place> outworks;  // in front of the wall, facing out
-	std::vector<place> fires;     // among the houses
+	std::vector<place> fires;     // among the houses, nearest first
+	std::vector<place> posts;     // open spots at the market and the gates, for guards
 	std::vector<place> friends, foes; // camping ground, nearest first
 	std::vector<std::vector<place>> rails; // from the station outwards
 	std::vector<place> lane;      // where ships sail by
