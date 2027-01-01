@@ -93,6 +93,11 @@ report inspect(town const& t) {
 					fail("a house stands on a guard post");
 			if(q[4] >= q[5])
 				fail("a building is torn down before it is built");
+			if(k % 3) { // no building is anywhere near this long
+				int16_t const* o = &v[(size_t(parts[p].base) + ix[parts[p].first + k - 1]) * 14];
+				if(std::hypot(float(q[0] - o[0]), float(q[2] - o[2])) > 120.f * 20.f)
+					fail("a building is stretched out of shape");
+			}
 			if(k % 3 == 0) {
 				r.standing_small += float(q[4]) <= small && float(q[5]) > small && q[6] != 2;
 				r.standing_big += float(q[4]) <= big && float(q[5]) > big && q[6] != 2;

@@ -515,6 +515,11 @@ void life::settle(look& l, happenings const& h) const {
 	l.zones[2] = h.port >= 2 || has_yard ? 1.f : 0.f;
 	l.zones[3] = industry >= 8 ? 1.f : 0.f;
 
+	// electric light needs no gasworks before it
+	l.electric = h.electric_light ? 1.f : 0.f;
+	l.gas = h.gas_light || h.electric_light ? 1.f : 0.f;
+	l.bulbs = h.light_bulbs || h.electric_light ? 1.f : 0.f;
+
 	// snow lies from December into March
 	float m = h.month < 6.f ? h.month + 12.f : h.month; // 11 is December, 14 is March
 	l.snow = h.cold * std::clamp((m - 10.7f) / .7f, 0.f, 1.f) * std::clamp((14.6f - m) / .9f, 0.f, 1.f);
@@ -541,7 +546,8 @@ void life::update(renderer& gl, look& l, happenings const& h, float dt) {
 	settle(goal, h);
 	for(size_t i = 0; i < 4; ++i)
 		l.zones[i] += (goal.zones[i] - l.zones[i]) * ease;
-	l.snow += (goal.snow - l.snow) * ease;
+	for(auto m : {&look::snow, &look::gas, &look::electric, &look::bulbs})
+		l.*m += (goal.*m - l.*m) * ease;
 	for(size_t i = 0; i < most_scars; ++i) {
 		float was = l.scars[i].w, to = goal.scars[i].w;
 		l.scars[i] = goal.scars[i].z > 0.f ? goal.scars[i] : l.scars[i];

@@ -1,0 +1,9 @@
+# Streets in the old town that are closed to traffic today, so 372_town.png hardly shows them.
+# Traced by eye from the gaps between the houses. East and north in metres, point by point.
+-291 -244 -212 -207 -146 -190 -63 -196 45 -176 144 -151 169 -140 # Nytorv to Hoejbro Plads
+-470 -427 -312 -290 # City Hall Square to Nytorv
+144 -149 128 -70 103 -12 53 30 -38 71 -129 109 -179 163 -196 204 # Koebmagergade
+-370 229 -337 171 -287 55 -258 -37 -237 -120 # Fiolstraede
+-246 -49 -179 5 -105 96 # Skindergade
+-5 -70 57 17 # Loevstraede
+240 -99 344 -45 402 -3 472 17 # towards Kongens Nytorv
