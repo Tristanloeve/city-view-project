@@ -255,6 +255,7 @@ void smooth_line(T& t, std::vector<glm::vec2> const& c) {
 void life::move_to(layout const& l) {
 	here = l;
 	made = false;
+	targets.clear(); // they point into the plants
 	plants.clear();
 	tracks.clear();
 	rails.clear();
@@ -498,6 +499,7 @@ void life::build_plant(renderer& gl, size_t i, workshop const& w) {
 		poles(p, x0 - 2.f, -14.f, x0 + 34.f, 14.f, h);
 	}
 	o.model = gl.set_model(o.model, p);
+	o.body = solid_of(p);
 }
 
 // ---------- every frame ----------
@@ -539,6 +541,7 @@ void life::update(renderer& gl, look& l, happenings const& h, float dt) {
 	time += dt;
 	gl.things.clear();
 	gl.smoke.clear();
+	targets.clear();
 	auto put = [&](int32_t m, glm::mat4 const& w) { gl.things.push_back(thing{m, w}); };
 	float ease = 1.f - std::exp(-dt * 1.4f);
 
@@ -572,6 +575,7 @@ void life::update(renderer& gl, look& l, happenings const& h, float dt) {
 			build_plant(gl, i, w);
 		auto place = stand(s.x, s.y, 0.f, s.turn);
 		put(plants[i].model, place);
+		targets.push_back(target{target::kind::works, w.id, place, &plants[i].body});
 		for(auto q : plants[i].smoke) { // stored as x, height, y in the model's own frame
 			auto v = place * glm::vec4(q.x, q.y, -q.z, 1.f);
 			q.x = v.x;

@@ -2,6 +2,7 @@
 // What the game has done to a town: works, railways, ships, forts, camps, fires and snow.
 // Turns a plain list of facts into models and smoke for the renderer. Knows nothing about the game state.
 #include "city_gl.hpp"
+#include "city_pick.hpp"
 #include <string_view>
 
 namespace city_view {
@@ -14,6 +15,7 @@ struct workshop {
 	float busy = 1.f;       // share of the jobs that are filled
 	float progress = -1.f;  // 0 to 1 while being built or extended, otherwise below 0
 	bool standing = true;   // false for one that is still only a building site
+	int32_t id = 0;         // passed on to the target, for whoever has to find it again
 
 	bool operator==(workshop const& o) const {
 		return kind == o.kind && level == o.level && standing == o.standing && int32_t(progress * 8.f) == int32_t(o.progress * 8.f) && (busy > .05f) == (o.busy > .05f);
@@ -93,6 +95,7 @@ public:
 	void move_to(layout const& l); // another town: call after the renderer has been loaded anew
 	void settle(look& l, happenings const& h) const; // skip the slow changes, for when the view opens
 	void update(renderer& gl, look& l, happenings const& h, float dt);
+	std::vector<target> targets; // what can be clicked, filled anew by each update
 
 private:
 	struct plant {
@@ -100,6 +103,7 @@ private:
 		bool used = false;
 		int32_t model = -1;
 		std::vector<puff> smoke;
+		solid body;
 	};
 	struct track {
 		std::vector<glm::vec2> points;
