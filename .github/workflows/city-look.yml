@@ -1,0 +1,38 @@
+name: City look
+
+# Draws towns outside the game with a software graphics driver, so a change can be seen before anyone builds the game.
+# The pictures are kept with the run. Also checks the towns city_gen makes.
+on:
+  push:
+    paths: ['src/city/city_g*', 'src/city/city_li*', 'src/city/city_places.cpp', 'assets/city/*_lamps.txt', 'tools/city_gen/**', 'tools/city_look/**', '.github/workflows/city-look.yml']
+
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        list: [street_lights, copenhagen_lights]
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        sparse-checkout: |
+          assets/city
+          src/city
+          tools/city_gen
+          tools/city_look
+          dependencies/stb
+    - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglew-dev libglm-dev libglfw3-dev libgl1-mesa-dri xvfb xauth
+    - name: Build
+      run: |
+        c++ -std=c++20 -O2 -Wall -Wextra -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp -o city_gen_test &
+        c++ -std=c++20 -O2 -Wall -Wextra -I src/city -I /usr/include/GL -isystem dependencies/stb tools/city_look/city_look.cpp src/city/city_gl.cpp src/city/city_life.cpp src/city/city_places.cpp src/city/city_gen.cpp -lGLEW -lglfw -lGL -o city_look
+        wait
+    - if: matrix.list == 'street_lights'
+      run: ./city_gen_test check 1 60
+    - run: mkdir pictures && xvfb-run -a ./city_look assets/city pictures tools/city_look/${{ matrix.list }}.txt
+    - if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ matrix.list }}
+        path: pictures

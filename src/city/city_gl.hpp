@@ -26,6 +26,9 @@ struct look { // what the town should look like right now
 	int32_t hour = 0;     // 0 morning, 1 noon, 2 dusk, 3 night
 	float snow = 0.f;     // 0 none, 1 midwinter
 	float zones[4] = {0.f, 0.f, 0.f, 0.f}; // filled-in land: rail yards, north harbour, shipyards, industrial quay
+	float gas = 0.f;      // street lamps: 0 none, 1 all standing
+	float electric = 0.f; // 0 they burn gas, 1 electric light
+	float bulbs = 0.f;    // 0 flames behind the windows, 1 light bulbs
 };
 
 using ring = std::vector<glm::vec2>; // corners counter-clockwise, x east and y north, in metres
@@ -75,7 +78,8 @@ public:
 	std::string const& error() const {
 		return message;
 	}
-	bool load(char const* data, size_t size, picture land, picture town, picture mask, picture far_land, picture zone);
+	// Lamps are metres east and north of the middle. The mask and the zones say when the ground under each is built over.
+	bool load(char const* data, size_t size, picture land, picture town, picture mask, picture far_land, picture zone, std::vector<glm::vec2> const& lamps);
 	int32_t set_model(int32_t id, pile const& p); // id -1 makes a new one
 	void draw(int32_t width, int32_t height, camera const& c, look const& l, GLuint target);
 	void unload();
@@ -101,13 +105,15 @@ private:
 	GLuint vao = 0, vbo = 0, ibo = 0;
 	GLuint tree_vao = 0, tree_vbo = 0, tree_inst = 0;
 	GLsizei tree_verts = 0, tree_count = 0;
+	GLuint lamp_vao = 0, lamp_vbo = 0, lamp_inst = 0, glow_vao = 0, lamp_map = 0;
+	GLsizei lamp_verts = 0, lamp_count = 0;
 	earthwork west, east;
 	std::vector<earthwork> models;
 	GLuint sheet_vao = 0, empty_vao = 0;
 	GLuint smoke_vao = 0, smoke_vbo = 0;
 	GLuint tex[5] = {0, 0, 0, 0, 0};
 	GLuint shadow_fbo = 0, shadow_tex = 0;
-	GLuint p_town = 0, p_tree = 0, p_earth = 0, p_ground = 0, p_sky = 0, p_smoke = 0, p_town_s = 0, p_tree_s = 0, p_earth_s = 0;
+	GLuint p_town = 0, p_tree = 0, p_earth = 0, p_ground = 0, p_sky = 0, p_smoke = 0, p_lamp = 0, p_glow = 0, p_town_s = 0, p_tree_s = 0, p_earth_s = 0;
 	bool first_frame = true;
 	struct sky_state {
 		glm::vec3 dir, sun, up, down, top, low;
@@ -117,6 +123,7 @@ private:
 	GLuint program(char const* vs, char const* fs);
 	GLuint make_texture(picture p, bool srgb);
 	void make_trees(int16_t const* t, size_t n);
+	void make_lamps(std::vector<glm::vec2> const& lamps, picture mask, picture zone);
 	void make_earth(earthwork& e, int16_t const* v, size_t nv, uint32_t const* ix, size_t ni);
 	void scene(glm::mat4 const& vp, look const& l, bool shadow);
 	void common(GLuint p, glm::mat4 const& vp, look const& l);
