@@ -752,13 +752,13 @@ struct builder {
 			auto const& r = kept.rails[n];
 			float best = 1e9f, where = 0.f, along_it = 0.f;
 			for(size_t i = 1; i < r.size(); ++i) {
-				vec a{r[i - 1].x, r[i - 1].y}, d = vec{r[i].x, r[i].y} - a;
-				float t = std::clamp(dot(p - a, d) / dot(d, d), 0.f, 1.f), away = length(p - (a + d * t));
+				vec a{r[i - 1].x, r[i - 1].y}, leg = vec{r[i].x, r[i].y} - a;
+				float t = std::clamp(dot(p - a, leg) / dot(leg, leg), 0.f, 1.f), away = length(p - (a + leg * t));
 				if(away < best) {
 					best = away;
-					where = along_it + t * length(d);
+					where = along_it + t * length(leg);
 				}
-				along_it += length(d);
+				along_it += length(leg);
 			}
 			float g = where / grade_step;
 			auto i = std::min(size_t(g), grade[n].size() - 2);
@@ -770,18 +770,18 @@ struct builder {
 	void lay_ground() { // again when more is known about what has to be level
 		using namespace city_land;
 		city_land::relief r;
-		auto fill = [this](std::vector<float>& out, int32_t cells, float half, auto&& skip) {
-			out.assign(size_t(cells + 1) * size_t(cells + 1), 0.f);
+		auto fill = [this](std::vector<float>& out, int32_t n_cells, float half, auto&& skip) {
+			out.assign(size_t(n_cells + 1) * size_t(n_cells + 1), 0.f);
 			auto hands = int32_t(std::clamp(std::thread::hardware_concurrency(), 1u, 8u));
 			std::vector<std::thread> crew;
 			for(int32_t k = 0; k < hands; ++k)
-				crew.emplace_back([this, k, hands, cells, half, &out, &skip]() {
-					float step = 2.f * half / float(cells);
-					for(int32_t j = k; j <= cells; j += hands)
-						for(int32_t i = 0; i <= cells; ++i) {
+				crew.emplace_back([this, k, hands, n_cells, half, &out, &skip]() {
+					float step = 2.f * half / float(n_cells);
+					for(int32_t j = k; j <= n_cells; j += hands)
+						for(int32_t i = 0; i <= n_cells; ++i) {
 							vec p{float(i) * step - half, half - float(j) * step};
 							if(!skip(p))
-								out[size_t(j) * size_t(cells + 1) + size_t(i)] = shaped(p);
+								out[size_t(j) * size_t(n_cells + 1) + size_t(i)] = shaped(p);
 						}
 				});
 			for(auto& t : crew)
@@ -825,10 +825,10 @@ struct builder {
 			std::vector<float> g;
 			float left = 0.f;
 			for(size_t i = 1; i < r.size(); ++i) {
-				vec a{r[i - 1].x, r[i - 1].y}, d = vec{r[i].x, r[i].y} - a;
-				float l = length(d);
+				vec a{r[i - 1].x, r[i - 1].y}, leg = vec{r[i].x, r[i].y} - a;
+				float l = length(leg);
 				for(; left < l; left += grade_step)
-					g.push_back(swell(a + d * (left / l)));
+					g.push_back(swell(a + leg * (left / l)));
 				left -= l;
 			}
 			g.push_back(g.back());
@@ -842,6 +842,7 @@ struct builder {
 			size_t yard = std::min<size_t>(5, g.size()); // the station stands on level ground
 			std::fill_n(g.begin(), yard, *std::min_element(g.begin(), g.begin() + ptrdiff_t(yard)));
 			ease();
+			std::fill_n(g.begin(), yard, g[yard - 1]); // also where the line falls away from it
 			grade.push_back(g);
 		}
 	}

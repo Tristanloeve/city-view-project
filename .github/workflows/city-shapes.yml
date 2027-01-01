@@ -19,7 +19,7 @@ jobs:
         sparse-checkout: |
           src/city
           tools
-    - run: clang++ -std=c++20 -O2 -Wall -Wextra -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp -pthread -o city_gen_test # clang, as the game is built with
+    - run: clang++ -std=c++20 -O2 -Wall -Wextra -Werror=shadow -Wno-shadow-uncaptured-local -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp -pthread -o city_gen_test # clang, as the game is built with
     - run: ./city_gen_test check 1 240
 
   pictures:
@@ -31,7 +31,7 @@ jobs:
           src/city
           tools
     - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglew-dev libglm-dev libglfw3-dev libgl1-mesa-dri xvfb xauth python3-pil
-    - run: clang++ -std=c++20 -O2 -Wall -Wextra -I src/city -I /usr/include/GL tools/city_shapes/city_shapes.cpp src/city/city_gen.cpp src/city/city_gl.cpp src/city/city_life.cpp -pthread -lglfw -lGLEW -lGL -o city_shapes
+    - run: clang++ -std=c++20 -O2 -Wall -Wextra -Werror=shadow -Wno-shadow-uncaptured-local -I src/city -I /usr/include/GL tools/city_shapes/city_shapes.cpp src/city/city_gen.cpp src/city/city_gl.cpp src/city/city_life.cpp -pthread -lglfw -lGLEW -lGL -o city_shapes
     - name: Draw
       run: |
         mkdir -p look
