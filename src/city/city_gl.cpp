@@ -71,10 +71,17 @@ vec4 finish(vec3 c, vec3 w) {
 }
 )";
 
+// Street lamps. The map holds how well lit each spot is when every lamp burns.
+char const* const lamp_fn = R"(
+uniform sampler2D lamp_map; uniform float gas, electric, bulbs;
+vec3 lamp_tone() { return mix(vec3(1., .56, .2), vec3(.84, .92, 1.), electric); }
+vec3 street_light(vec3 w) { float l = texture(lamp_map, (w.xz + 3400.) / 6800.).r; return lamp_tone() * pow(l, mix(1., .7, electric)) * mix(.3 * gas, .62, electric) * night; }
+)";
+
 char const* const town_vs = R"(
 layout(location = 0) in vec4 pos; layout(location = 1) in vec4 life; layout(location = 2) in vec4 nrm; layout(location = 3) in vec4 col; layout(location = 4) in vec4 info;
 uniform mat4 vp, place;
-out vec3 w, n, c, local, flat_n; out vec4 inf;
+out vec3 w, n, c, local, flat_n; out vec4 inf; out float above;
 void main() {
 	local = pos.xyz * .05; float up = alive(life); vec3 p = local; float foot = abs(pos.w) > 1.5 ? pos.w * .05 : 0.; p.y = p.y * up + foot; // pos.w is the ground below, and 1 in the models of the game
 	if(up < .004) p = vec3(0., -900., 0.);
@@ -84,11 +91,12 @@ void main() {
 		float left = fract(sin(dot(floor(w.xz * 2. + .5), vec2(12.9898, 78.233))) * 43758.5453);
 		w.y = mix(w.y, min(w.y, foot + .7 + 6. * left * left), hurt); c = mix(c, vec3(.045, .04, .035) * (.6 + left), .78 * hurt); inf.y *= step(hurt, .4);
 	}
+	above = w.y - (foot != 0. ? foot : ground(w.xz));
 	gl_Position = vp * vec4(w, 1.);
 }
 )";
 char const* const town_fs = R"(
-in vec3 w, n, c, local, flat_n; in vec4 inf; out vec4 o;
+in vec3 w, n, c, local, flat_n; in vec4 inf; in float above; out vec4 o;
 float hs(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float bx(vec2 f, vec2 a, vec2 b, vec2 s) { vec2 q = clamp((f - a) / s + .5, 0., 1.) * clamp((b - f) / s + .5, 0., 1.); return q.x * q.y; }
 void main() {
@@ -104,12 +112,15 @@ void main() {
 			pn *= 1. - bx(f, vec2(.475, 0.), vec2(.525, 1.), s); pn *= 1. - bx(f, vec2(0., .61), vec2(1., .65), s);
 			float h = hs(id + floor(inf.z + .5)), area = (b.x - a.x) * (b.y - a.y); vec3 gl = mix(vec3(.045, .055, .065), vec3(.15, .18, .2), h * h);
 			col = mix(col, mix(vec3(.72, .69, .62), gl, pn), fr * on * k); col = mix(col, mix(col, gl, area * .55), on * (1. - k));
-			glow = on * mix(area * .3, pn * step(.5, h) * (.5 + .5 * fract(h * 7.)), k);
+			float dark = mix(mix(.76, .6, gas), .5, bulbs); // share of the windows without a light
+			glow = on * mix(area * .6 * (1. - dark), pn * step(dark, h) * (.5 + .5 * fract(h * 7.)), k);
 		}
 	}
 	if(!gl_FrontFacing) m = -m;
 	col = whiten(col, m, w, 1.);
-	o = finish(lit(col, m, w) + vec3(1., .58, .2) * glow * night * 1.25, w);
+	vec3 window = mix(mix(vec3(.62, .3, .08), vec3(1., .58, .2), gas), vec3(1.45, 1.1, .68), bulbs);
+	vec3 below = street_light(w) * (1. - smoothstep(1.5, mix(6., 10., electric), above));
+	o = finish(lit(col, m, w) + window * glow * night + col * below, w);
 }
 )";
 char const* const tree_vs = R"(
@@ -158,7 +169,7 @@ void main() {
 		add = wet * (mix(sky_low, sky_top, clamp(r.y * 1.4, 0., 1.)) * fr + sun_col / 3. * min(pow(max(dot(r, sun_dir), 0.), 160.) * .9, .55) * fade); c = mix(c, c * (1. - fr), wet);
 	}
 	c = mix(whiten(c, slant, w, 1. - .5 * paved * (1. - smoothstep(.0, .05, c.g - c.r))), c, wet);
-	o = finish(lit(c, slant, w) + add, w);
+	o = finish(lit(c, slant, w) + add + c * street_light(w) * paved * (1. - wet) * (1. - ruin(w.xz)), w);
 }
 )";
 char const* const sky_vs = R"(
@@ -195,6 +206,35 @@ void main() {
 	vec3 c = what == 1 ? mix(vec3(.035, .032, .03), sky_low * .7, .18 + .4 * tone.y) : mix(vec3(.3, .29, .28), sky_low, .5 + .4 * tone.y); c *= 1. - night * .6; o = finish(c, w); o.a = k * tone.x * (what == 1 ? .8 : .62);
 }
 )";
+// A post with a lantern on top, low for gas and tall for electric light
+char const* const lamp_vs = R"(
+layout(location = 0) in vec3 pos; layout(location = 1) in vec4 nrm; layout(location = 2) in vec2 where; layout(location = 3) in vec4 life;
+uniform mat4 vp; uniform vec3 eye; uniform float gas, electric; out vec3 w, n; out float top;
+void main() {
+	vec3 foot = vec3(where.x, ground(vec2(where.x, -where.y)), -where.y); float up = alive(life) * gas * (1. - smoothstep(.15, .5, ruin(foot.xz))); w = foot + vec3(pos.x, pos.y * mix(3.6, 6.4, electric) * up, pos.z); n = nrm.xyz; top = nrm.w;
+	gl_Position = up < .01 || distance(foot, eye) > 900. ? vec4(2., 2., 2., 1.) : vp * vec4(w, 1.);
+}
+)";
+char const* const lamp_fs = R"(
+in vec3 w, n; in float top; out vec4 o;
+void main() { o = finish(lit(mix(vec3(.02, .026, .022), vec3(.5, .52, .5), top), normalize(n), w) + lamp_tone() * top * night * 1.5, w); }
+)";
+// The light itself, never smaller than a few pixels so that the streets can be followed from afar
+char const* const glow_vs = R"(
+layout(location = 2) in vec2 where; layout(location = 3) in vec4 life;
+uniform mat4 vp; uniform vec3 eye, cam_right, cam_up; uniform float gas, electric, time; out vec2 uv; out vec3 w; out float power;
+void main() {
+	uv = vec2(gl_VertexID == 1 || gl_VertexID == 2 || gl_VertexID == 4 ? 1. : -1., gl_VertexID == 2 || gl_VertexID == 4 || gl_VertexID == 5 ? 1. : -1.);
+	float up = alive(life) * gas * (1. - smoothstep(.15, .5, ruin(vec2(where.x, -where.y)))); w = vec3(where.x, ground(vec2(where.x, -where.y)) + mix(3.4, 6.1, electric) * up, -where.y); float far = distance(w, eye), least = far * .0024, r = max(mix(1.1, 1.7, electric), least);
+	float flicker = 1. - .12 * (1. - electric) * (.5 + .5 * sin(time * 5. + where.x * 3.1 + where.y * 1.7));
+	power = up * flicker * mix(1., .55, smoothstep(600., 3500., far)); w += normalize(eye - w) * .7 + (cam_right * uv.x + cam_up * uv.y) * r;
+	gl_Position = power < .01 ? vec4(2., 2., 2., 1.) : vp * vec4(w, 1.);
+}
+)";
+char const* const glow_fs = R"(
+in vec2 uv; in vec3 w; in float power; out vec4 o;
+void main() { float d = length(uv), k = exp(-d * d * 14.) * 1.1 + .22 * pow(max(1. - d, 0.), 2.); o = vec4(lamp_tone() * k * power * min(night * 1.4, 1.) * (1. - smoothstep(fog_near, fog_far, distance(w, eye))), 1.); }
+)";
 char const* const none_fs = "void main() { }\n";
 
 glm::vec3 hex(uint32_t v) {
@@ -221,8 +261,8 @@ GLuint renderer::program(char const* vs, char const* fs) {
 		return s;
 	};
 	bool lights = fs != none_fs;
-	std::string v = std::string(head) + (vs == sky_vs ? "uniform vec3 eye_pos;\n" : std::string(life_fn) + (vs == town_vs ? scar_fn : "")) + vs;
-	std::string f = std::string(head) + (fs == ground_fs ? "uniform float year, walls; uniform vec4 zones;\n" + std::string(scar_fn) : "") + (lights ? light_fn : "") + fs;
+	std::string v = std::string(head) + (vs == sky_vs ? "uniform vec3 eye_pos;\n" : std::string(life_fn) + (vs == town_vs || vs == lamp_vs || vs == glow_vs ? scar_fn : "")) + vs;
+	std::string f = std::string(head) + (fs == ground_fs ? "uniform float year, walls; uniform vec4 zones;\n" + std::string(scar_fn) : "") + (lights ? light_fn : "") + (lights && fs != plain_fs && fs != sky_fs && fs != smoke_fs ? lamp_fn : "") + fs;
 	auto a = one(GL_VERTEX_SHADER, v), b = one(GL_FRAGMENT_SHADER, f); auto p = glCreateProgram(); glAttachShader(p, a); glAttachShader(p, b); glLinkProgram(p);
 	GLint ok = 0; glGetProgramiv(p, GL_LINK_STATUS, &ok);
 	if(!ok) { char log[2048]; glGetProgramInfoLog(p, 2048, nullptr, log); message += log; }
@@ -254,6 +294,64 @@ void renderer::make_trees(int16_t const* t, size_t n) {
 	glGenBuffers(1, &tree_inst); glBindBuffer(GL_ARRAY_BUFFER, tree_inst); glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(n * 14), t, GL_STATIC_DRAW);
 	glVertexAttribPointer(2, 4, GL_SHORT, GL_FALSE, 14, nullptr); glVertexAttribPointer(3, 3, GL_SHORT, GL_FALSE, 14, reinterpret_cast<void*>(8)); glVertexAttribDivisor(2, 1); glVertexAttribDivisor(3, 1);
 	for(GLuint i = 0; i < 4; ++i) glEnableVertexAttribArray(i);
+}
+
+void renderer::make_lamps(std::vector<glm::vec2> const& lamps, picture mask, picture zone) {
+	struct stand { float x, y; int16_t life[4]; }; // life as for the houses
+	std::vector<stand> stands;
+	auto under = [](picture p, glm::vec2 at) { // the pixel of a picture of the ground
+		auto k = [](float v, int32_t n) { return std::clamp(int32_t(v / (2.f * half_size) * float(n)), 0, n - 1); };
+		return p.rgba + (size_t(k(half_size - at.y, p.h)) * size_t(p.w) + size_t(k(half_size + at.x, p.w))) * 4;
+	};
+	for(auto q : lamps) {
+		auto m = under(mask, q), z = under(zone, q);
+		if(m[0] < 250)
+			stands.push_back({q.x, q.y, {int16_t(1740 + m[0]), 9999, int16_t(m[1] > 127 ? 1 : 0), 0}});
+		else if(auto most = std::max_element(z, z + 4); *most > 127)
+			stands.push_back({q.x, q.y, {1700, 9999, 0, int16_t(most - z + 1)}});
+	}
+	lamp_count = GLsizei(stands.size());
+
+	// how well lit the ground is
+	constexpr int32_t n = 2048, reach = 6;
+	constexpr float wide = 2.f * half_size / float(n);
+	std::vector<uint8_t> light(size_t(n) * size_t(n), 0);
+	for(auto const& s : stands) {
+		float px = (half_size + s.x) / wide - .5f, py = (half_size - s.y) / wide - .5f;
+		for(int32_t y = std::max(0, int32_t(py) - reach); y <= std::min(n - 1, int32_t(py) + reach); ++y)
+			for(int32_t x = std::max(0, int32_t(px) - reach); x <= std::min(n - 1, int32_t(px) + reach); ++x) {
+				float d = glm::length(glm::vec2(float(x) - px, float(y) - py)) * wide, k = std::max(0.f, 1.f - d / 19.f);
+				auto& l = light[size_t(y) * size_t(n) + size_t(x)];
+				l = uint8_t(std::min(255.f, float(l) + 235.f * k * k));
+			}
+	}
+	glGenTextures(1, &lamp_map); glBindTexture(GL_TEXTURE_2D, lamp_map); glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, n, n, 0, GL_RED, GL_UNSIGNED_BYTE, light.data()); glGenerateMipmap(GL_TEXTURE_2D);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+	std::vector<float> v; // position with the height as a share of the whole, normal, and 1 for the lantern
+	auto side = [&](float r0, float y0, float r1, float y1, float top) {
+		for(int32_t i = 0; i < 4; ++i) {
+			float a = float(i) * 1.5707963f, b = a + 1.5707963f, m = a + .7853982f;
+			glm::vec3 p[4] = {{std::cos(a) * r0, y0, std::sin(a) * r0}, {std::cos(b) * r0, y0, std::sin(b) * r0}, {std::cos(b) * r1, y1, std::sin(b) * r1}, {std::cos(a) * r1, y1, std::sin(a) * r1}};
+			for(int32_t k : {0, 1, 2, 0, 2, 3})
+				for(float f : {p[k].x, p[k].y, p[k].z, std::cos(m), 0.f, std::sin(m), top})
+					v.push_back(f);
+		}
+	};
+	side(.13f, 0.f, .07f, .86f, 0.f);
+	side(.14f, .86f, .3f, .97f, 1.f);
+	side(.34f, .97f, .03f, 1.04f, 0.f);
+	lamp_verts = GLsizei(v.size() / 7);
+	glGenBuffers(1, &lamp_inst); glBindBuffer(GL_ARRAY_BUFFER, lamp_inst); glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(stands.size() * sizeof(stand)), stands.data(), GL_STATIC_DRAW);
+	for(GLuint* a : {&lamp_vao, &glow_vao}) {
+		glGenVertexArrays(1, a); glBindVertexArray(*a);
+		glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(stand), nullptr); glVertexAttribPointer(3, 4, GL_SHORT, GL_FALSE, sizeof(stand), reinterpret_cast<void*>(8));
+		for(GLuint i : {2u, 3u}) { glEnableVertexAttribArray(i); glVertexAttribDivisor(i, 1); }
+	}
+	glBindVertexArray(lamp_vao); glGenBuffers(1, &lamp_vbo); glBindBuffer(GL_ARRAY_BUFFER, lamp_vbo); glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(v.size() * 4), v.data(), GL_STATIC_DRAW);
+	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 28, nullptr); glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 28, reinterpret_cast<void*>(12)); glEnableVertexAttribArray(0); glEnableVertexAttribArray(1);
 }
 
 void renderer::make_earth(earthwork& e, int16_t const* s, size_t nv, uint32_t const* ix, size_t ni) {
@@ -293,7 +391,7 @@ void renderer::make_land() {
 	glGenBuffers(1, &land_ibo); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, land_ibo); glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(ix.size() * 4), ix.data(), GL_STATIC_DRAW);
 }
 
-bool renderer::load(char const* data, size_t size, picture land, picture town, picture mask, picture far_land, picture zone, city_land::relief const& lie) {
+bool renderer::load(char const* data, size_t size, picture land, picture town, picture mask, picture far_land, picture zone, std::vector<glm::vec2> const& lamps, city_land::relief const& lie) {
 	unload(); uint32_t hd[3];
 	if(size < 16 || std::memcmp(data, "CITY", 4) != 0) { message = "not a town file"; return false; }
 	std::memcpy(hd, data + 4, 12); if(hd[0] != 1 || hd[1] > 4096 || hd[2] != 7) { message = "unknown town file version"; return false; }
@@ -301,7 +399,7 @@ bool renderer::load(char const* data, size_t size, picture land, picture town, p
 	parts.resize(hd[1]); std::memcpy(parts.data(), data + at, hd[1] * sizeof(part)); at += hd[1] * sizeof(part);
 	uint32_t len[7]; std::memcpy(len, data + at, 28); at += 28; char const* blk[7]; for(int i = 0; i < 7; ++i) { if(len[i] > size - at) { message = "town file is cut short"; parts.clear(); return false; } blk[i] = data + at; at += len[i]; }
 	for(auto const& p : parts) if((size_t(p.first) + p.count) * 4 > len[1]) { message = "town file is damaged"; parts.clear(); return false; }
-	p_town = program(town_vs, town_fs); p_tree = program(tree_vs, plain_fs); p_earth = program(earth_vs, plain_fs); p_ground = program(ground_vs, ground_fs); p_sky = program(sky_vs, sky_fs); p_smoke = program(smoke_vs, smoke_fs);
+	p_town = program(town_vs, town_fs); p_tree = program(tree_vs, plain_fs); p_earth = program(earth_vs, plain_fs); p_ground = program(ground_vs, ground_fs); p_sky = program(sky_vs, sky_fs); p_smoke = program(smoke_vs, smoke_fs); p_lamp = program(lamp_vs, lamp_fs); p_glow = program(glow_vs, glow_fs);
 	p_town_s = program(town_vs, none_fs); p_tree_s = program(tree_vs, none_fs); p_earth_s = program(earth_vs, none_fs); p_ground_s = program(ground_vs, none_fs); if(!message.empty()) { unload(); return false; }
 	hills = lie; make_land();
 	glGenVertexArrays(1, &vao); glBindVertexArray(vao); glGenBuffers(1, &vbo); glBindBuffer(GL_ARRAY_BUFFER, vbo); glBufferData(GL_ARRAY_BUFFER, len[0], blk[0], GL_STATIC_DRAW);
@@ -311,7 +409,7 @@ bool renderer::load(char const* data, size_t size, picture land, picture town, p
 	auto copy16 = [&](int i) { std::vector<int16_t> r(len[i] / 2); std::memcpy(r.data(), blk[i], r.size() * 2); return r; }; auto copy32 = [&](int i) { std::vector<uint32_t> r(len[i] / 4); std::memcpy(r.data(), blk[i], r.size() * 4); return r; };
 	auto tr = copy16(2); make_trees(tr.data(), tr.size() / 7); { auto v = copy16(3); auto x = copy32(4); make_earth(west, v.data(), v.size() / 3, x.data(), x.size()); } { auto v = copy16(5); auto x = copy32(6); make_earth(east, v.data(), v.size() / 3, x.data(), x.size()); }
 	float sq[] = {-1, -1, 1, 1, 1, -1, -1, -1, -1, 1, 1, 1}; GLuint sb; glGenVertexArrays(1, &sheet_vao); glBindVertexArray(sheet_vao); glGenBuffers(1, &sb); glBindBuffer(GL_ARRAY_BUFFER, sb); glBufferData(GL_ARRAY_BUFFER, sizeof(sq), sq, GL_STATIC_DRAW); glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 8, nullptr); glEnableVertexAttribArray(0);
-	glGenVertexArrays(1, &empty_vao); tex[0] = make_texture(land, true); tex[1] = make_texture(town, true); tex[2] = make_texture(mask, false); tex[3] = make_texture(far_land, true); tex[4] = make_texture(zone, false);
+	glGenVertexArrays(1, &empty_vao); tex[0] = make_texture(land, true); tex[1] = make_texture(town, true); tex[2] = make_texture(mask, false); tex[3] = make_texture(far_land, true); tex[4] = make_texture(zone, false); make_lamps(lamps, mask, zone);
 	glGenVertexArrays(1, &smoke_vao); glGenBuffers(1, &smoke_vbo); glBindVertexArray(smoke_vao); glBindBuffer(GL_ARRAY_BUFFER, smoke_vbo); glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 28, nullptr); glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 28, reinterpret_cast<void*>(16)); for(GLuint i = 0; i < 2; ++i) { glEnableVertexAttribArray(i); glVertexAttribDivisor(i, 16); }
 	glGenTextures(1, &shadow_tex); glBindTexture(GL_TEXTURE_2D, shadow_tex); glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, shadow_size, shadow_size, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
@@ -322,15 +420,15 @@ bool renderer::load(char const* data, size_t size, picture land, picture town, p
 void renderer::unload() {
 	for(auto& m : models) { glDeleteVertexArrays(1, &m.vao); glDeleteBuffers(1, &m.vbo); glDeleteBuffers(1, &m.ibo); }
 	models.clear(); things.clear(); smoke.clear();
-	for(GLuint* v : {&vao, &tree_vao, &west.vao, &east.vao, &sheet_vao, &empty_vao, &smoke_vao, &land_vao}) if(*v) { glDeleteVertexArrays(1, v); *v = 0; }
-	for(GLuint* b : {&vbo, &ibo, &tree_vbo, &tree_inst, &west.vbo, &west.ibo, &east.vbo, &east.ibo, &smoke_vbo, &land_vbo, &land_ibo}) if(*b) { glDeleteBuffers(1, b); *b = 0; }
-	for(GLuint* t : {&tex[0], &tex[1], &tex[2], &tex[3], &tex[4], &shadow_tex, &relief_tex}) if(*t) { glDeleteTextures(1, t); *t = 0; }
-	for(GLuint* p : {&p_town, &p_tree, &p_earth, &p_ground, &p_sky, &p_smoke, &p_town_s, &p_tree_s, &p_earth_s, &p_ground_s}) if(*p) { glDeleteProgram(*p); *p = 0; }
+	for(GLuint* v : {&vao, &tree_vao, &west.vao, &east.vao, &sheet_vao, &empty_vao, &smoke_vao, &lamp_vao, &glow_vao, &land_vao}) if(*v) { glDeleteVertexArrays(1, v); *v = 0; }
+	for(GLuint* b : {&vbo, &ibo, &tree_vbo, &tree_inst, &west.vbo, &west.ibo, &east.vbo, &east.ibo, &smoke_vbo, &lamp_vbo, &lamp_inst, &land_vbo, &land_ibo}) if(*b) { glDeleteBuffers(1, b); *b = 0; }
+	for(GLuint* t : {&tex[0], &tex[1], &tex[2], &tex[3], &tex[4], &shadow_tex, &lamp_map, &relief_tex}) if(*t) { glDeleteTextures(1, t); *t = 0; }
+	for(GLuint* p : {&p_town, &p_tree, &p_earth, &p_ground, &p_sky, &p_smoke, &p_lamp, &p_glow, &p_town_s, &p_tree_s, &p_earth_s, &p_ground_s}) if(*p) { glDeleteProgram(*p); *p = 0; }
 	if(shadow_fbo) { glDeleteFramebuffers(1, &shadow_fbo); shadow_fbo = 0; } parts.clear(); hills = {};
 }
 
 void renderer::common(GLuint p, glm::mat4 const& vp, look const& l) {
-	glUseProgram(p); um(p, "vp", vp); um(p, "shadow_vp", shadow_vp); u1(p, "year", l.year); u1(p, "walls", l.walls); u1(p, "snow", l.snow); glUniform4fv(glGetUniformLocation(p, "zones"), 1, l.zones); u1(p, "time", l.time); u3(p, "sun_dir", sky.dir); u3(p, "sun_col", sky.sun * sky.sun_i); u3(p, "hemi_up", sky.up * sky.hemi_i); u3(p, "hemi_down", sky.down * sky.hemi_i); u3(p, "sky_top", sky.top); u3(p, "sky_low", sky.low); u3(p, "eye", eye); u1(p, "night", sky.night); u1(p, "fog_near", fog_near); u1(p, "fog_far", fog_far); ui(p, "shadow_map", 4); ui(p, "relief", 7);
+	glUseProgram(p); um(p, "vp", vp); um(p, "shadow_vp", shadow_vp); u1(p, "year", l.year); u1(p, "walls", l.walls); u1(p, "snow", l.snow); glUniform4fv(glGetUniformLocation(p, "zones"), 1, l.zones); u1(p, "time", l.time); u3(p, "sun_dir", sky.dir); u3(p, "sun_col", sky.sun * sky.sun_i); u3(p, "hemi_up", sky.up * sky.hemi_i); u3(p, "hemi_down", sky.down * sky.hemi_i); u3(p, "sky_top", sky.top); u3(p, "sky_low", sky.low); u3(p, "eye", eye); u1(p, "night", sky.night); u1(p, "fog_near", fog_near); u1(p, "fog_far", fog_far); ui(p, "shadow_map", 4); ui(p, "lamp_map", 6); ui(p, "relief", 7); u1(p, "gas", l.gas); u1(p, "electric", l.electric); u1(p, "bulbs", l.bulbs);
 }
 
 void renderer::scene(glm::mat4 const& vp, look const& l, bool shadow) {
@@ -368,7 +466,8 @@ void renderer::draw(int32_t width, int32_t height, camera const& c, look const& 
 	shadow_vp = glm::ortho(-r, r, -r, r, 200.f, 9000.f) * glm::lookAt(look_at + sky.dir * 4000.f, look_at, glm::vec3(0.f, 1.f, 0.f)); glActiveTexture(GL_TEXTURE7); glBindTexture(GL_TEXTURE_2D, relief_tex); glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, 0);
 	glBindFramebuffer(GL_FRAMEBUFFER, shadow_fbo); glViewport(0, 0, shadow_size, shadow_size); glClear(GL_DEPTH_BUFFER_BIT); scene(shadow_vp, l, true);
 
-	glBindFramebuffer(GL_FRAMEBUFFER, target); glViewport(0, 0, width, height); glClear(GL_DEPTH_BUFFER_BIT); glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, shadow_tex); scene(vp, l, false);
+	glBindFramebuffer(GL_FRAMEBUFFER, target); glViewport(0, 0, width, height); glClear(GL_DEPTH_BUFFER_BIT); glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, shadow_tex); glActiveTexture(GL_TEXTURE6); glBindTexture(GL_TEXTURE_2D, lamp_map); scene(vp, l, false);
+	bool lamps = l.gas > .01f && lamp_count > 0; if(lamps) { common(p_lamp, vp, l); set_scars(p_lamp, l); glBindVertexArray(lamp_vao); glDrawArraysInstanced(GL_TRIANGLES, 0, lamp_verts, lamp_count); }
 	common(p_ground, vp, l); set_scars(p_ground, l); char const* names[] = {"land", "town", "mask", "outer"}; for(int i = 0; i < 4; ++i) { glActiveTexture(GLenum(GL_TEXTURE0 + i)); glBindTexture(GL_TEXTURE_2D, tex[i]); ui(p_ground, names[i], i); } glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_2D, tex[4]); ui(p_ground, "zone", 5);
 	u1(p_ground, "hole", 3399.5f); glVertexAttrib1f(1, 0.f); glVertexAttrib2f(2, 0.f, 0.f);
 	if(land_vao) { // hills near and far, and flat land out to the horizon
@@ -378,10 +477,13 @@ void renderer::draw(int32_t width, int32_t height, camera const& c, look const& 
 	u1(p_ground, "extent", 22000.f); ui(p_ground, "wide", 1); glDrawArrays(GL_TRIANGLES, 0, 6);
 	common(p_sky, vp, l); um(p_sky, "inv", glm::inverse(vp)); u3(p_sky, "eye_pos", eye); glBindVertexArray(empty_vao); glDrawArrays(GL_TRIANGLES, 0, 3);
 
-	if(!smoke.empty()) {
+	bool glowing = lamps && sky.night > .01f;
+	if(!smoke.empty() || glowing) {
 		GLint sr = 0, dr = 0, sa = 0, da = 0; glGetIntegerv(GL_BLEND_SRC_RGB, &sr); glGetIntegerv(GL_BLEND_DST_RGB, &dr); glGetIntegerv(GL_BLEND_SRC_ALPHA, &sa); glGetIntegerv(GL_BLEND_DST_ALPHA, &da);
-		common(p_smoke, vp, l); u3(p_smoke, "cam_right", glm::vec3(view[0][0], view[1][0], view[2][0])); u3(p_smoke, "cam_up", glm::vec3(view[0][1], view[1][1], view[2][1]));
-		glBindVertexArray(smoke_vao); glBindBuffer(GL_ARRAY_BUFFER, smoke_vbo); glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(smoke.size() * sizeof(puff)), smoke.data(), GL_STREAM_DRAW); glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE); glDepthMask(GL_FALSE);
+		glm::vec3 cam_right(view[0][0], view[1][0], view[2][0]), cam_up(view[0][1], view[1][1], view[2][1]); glEnable(GL_BLEND); glDepthMask(GL_FALSE);
+		if(glowing) { common(p_glow, vp, l); set_scars(p_glow, l); u3(p_glow, "cam_right", cam_right); u3(p_glow, "cam_up", cam_up); glBindVertexArray(glow_vao); glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE); glDrawArraysInstanced(GL_TRIANGLES, 0, 6, lamp_count); }
+		common(p_smoke, vp, l); u3(p_smoke, "cam_right", cam_right); u3(p_smoke, "cam_up", cam_up);
+		glBindVertexArray(smoke_vao); glBindBuffer(GL_ARRAY_BUFFER, smoke_vbo); glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(smoke.size() * sizeof(puff)), smoke.data(), GL_STREAM_DRAW); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
 		glDrawArraysInstanced(GL_TRIANGLES, 0, 6, GLsizei(smoke.size() * 16)); glDepthMask(GL_TRUE); glDisable(GL_BLEND); glBlendFuncSeparate(GLenum(sr), GLenum(dr), GLenum(sa), GLenum(da)); glBindBuffer(GL_ARRAY_BUFFER, 0);
 	}
 

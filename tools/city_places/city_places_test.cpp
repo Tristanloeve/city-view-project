@@ -29,6 +29,20 @@ int main(int argc, char** argv) {
 			++bad;
 		}
 	}
+	{ // street lamps
+		std::vector<glm::vec2> l;
+		std::string wrong;
+		if(!read_lamps("# lamps\r\n1 -2.5\r\n\n3 4 # the last", l, wrong) || l.size() != 2 || l[0].y != -2.5f || l[1].x != 3.f) {
+			std::puts("good lamps were read wrongly");
+			++bad;
+		}
+		for(auto text : {"1", "1 2 3", "1 x", "1 nan"}) {
+			if(read_lamps(text, l, wrong)) {
+				std::printf("lamps that should have been turned down: %s\n", text);
+				++bad;
+			}
+		}
+	}
 	for(int i = 1; i < argc; ++i) {
 		std::ifstream f(argv[i], std::ios::binary);
 		std::string text{std::istreambuf_iterator<char>(f), {}}, wrong;

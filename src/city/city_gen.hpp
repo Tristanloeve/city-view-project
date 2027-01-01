@@ -73,6 +73,7 @@ struct plan {
 	std::vector<place> lane;      // where ships sail by
 	place seat;                   // level ground in the middle of town, 70 metres to each side, with its back to seat.turn. Houses stand there unless somebody clears it.
 	place castle;                 // on its hill, only where the shape is form::castle
+	std::vector<place> lamps;     // along the streets
 	float wall_top = 0.f;
 	bool ramparts = false;        // earth rather than stone
 };

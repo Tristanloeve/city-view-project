@@ -73,7 +73,7 @@ int main(int argc, char** argv) {
 				return 1;
 		}
 		auto file = bytes(base + ".city");
-		loaded = gl.load(file.data(), file.size(), p[0], p[1], p[2], p[3], p[4]);
+		loaded = gl.load(file.data(), file.size(), p[0], p[1], p[2], p[3], p[4], {});
 		now.people = float(std::atof(argv[5]));
 		years = float(std::atof(argv[6]));
 		distance = float(std::atof(argv[7]));
@@ -86,7 +86,7 @@ int main(int argc, char** argv) {
 		s.sea = 1.f;
 		auto t = city_gen::make(s);
 		auto pic = [](city_gen::picture const& i) { return picture{i.rgba.data(), i.size, i.size}; };
-		loaded = gl.load(t.file.data(), t.file.size(), pic(t.land), pic(t.built), pic(t.mask), pic(t.far_land), picture{nothing, 1, 1}, t.hills);
+		loaded = gl.load(t.file.data(), t.file.size(), pic(t.land), pic(t.built), pic(t.mask), pic(t.far_land), picture{nothing, 1, 1}, {}, t.hills);
 		places.hills = t.hills;
 		places.fires = spots(t.places.fires);
 		places.posts = spots(t.places.posts);

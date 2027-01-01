@@ -1315,6 +1315,38 @@ struct builder {
 				}
 	}
 
+	void light_streets() { // lamps in turn on either side, drawn from no dice so that the town stays what it was
+		constexpr float apart = 20.f, cell = 14.f; // no two closer than this, which leaves room for one in a cell
+		constexpr int32_t n = int32_t(2.f * half_size / cell) + 1;
+		std::vector<vec> taken(size_t(n) * size_t(n), vec{1e6f, 1e6f});
+		auto row = [&](vec a, vec b, float off) {
+			float len = length(b - a);
+			if(len < 20.f) // the streets at either end light it
+				return;
+			vec t = unit(b - a), side = left_of(t);
+			auto count = int32_t((len - 16.f) / 32.f) + 1;
+			for(int32_t i = 0; i < count; ++i) {
+				vec p = a + t * (8.f + (len - 16.f) * (float(i) + .5f) / float(count)) + side * (i % 2 ? off : -off);
+				if(std::abs(p.x) > half_size - 30.f || std::abs(p.y) > half_size - 30.f || to_water(p) < 3.f || (knoll_high > 0.f && length(p - knoll) < 80.f))
+					continue;
+				auto x = int32_t((p.x + half_size) / cell), y = int32_t((p.y + half_size) / cell);
+				bool room = true; // streets between two blocks may be in the list twice
+				for(int32_t j = std::max(0, y - 2); j <= std::min(n - 1, y + 2); ++j)
+					for(int32_t k = std::max(0, x - 2); k <= std::min(n - 1, x + 2); ++k)
+						room = room && length(taken[size_t(j) * size_t(n) + size_t(k)] - p) >= apart;
+				if(!room)
+					continue;
+				taken[size_t(y) * size_t(n) + size_t(x)] = p;
+				kept.lamps.push_back({p.x, p.y, 0.f});
+			}
+		};
+		for(auto const& r : roads)
+			for(size_t i = 1; i < r.size(); ++i)
+				row(r[i - 1], r[i], 6.8f);
+		for(auto const& k : streets)
+			row(k.a, k.b, k.half + .3f);
+	}
+
 	// ----- buildings -----
 
 	heap& heap_at(vec p) {
@@ -1811,6 +1843,7 @@ town make(site const& s) {
 	b.set_aside();
 	b.grade_rails();
 	b.lay_ground();
+	b.light_streets();
 	b.build();
 	b.clear_posts();
 	b.plant();

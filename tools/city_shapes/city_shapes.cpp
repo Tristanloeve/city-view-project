@@ -131,7 +131,7 @@ int main(int argc, char** argv) {
 		auto pic = [](city_gen::picture const& i) { return picture{i.rgba.data(), i.size, i.size}; };
 		static constexpr uint8_t nothing[4] = {0, 0, 0, 0};
 		renderer gl;
-		if(!gl.load(t.file.data(), t.file.size(), pic(t.land), pic(t.built), pic(t.mask), pic(t.far_land), picture{nothing, 1, 1}, t.hills)) {
+		if(!gl.load(t.file.data(), t.file.size(), pic(t.land), pic(t.built), pic(t.mask), pic(t.far_land), picture{nothing, 1, 1}, {}, t.hills)) {
 			std::printf("%s: %s\n", name.c_str(), gl.error().c_str());
 			return 1;
 		}
