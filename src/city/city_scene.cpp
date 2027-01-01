@@ -12,6 +12,7 @@
 #include "map_modes.hpp"
 #include "military.hpp"
 #include "opengl_wrapper.hpp"
+#include "politics.hpp"
 #include "simple_fs.hpp"
 #include <algorithm>
 #include <chrono>
@@ -40,11 +41,15 @@ struct view_state {
 	renderer gl;
 	dcon::province_id province;
 	int32_t loaded_id = -1;
+	bool palace = false;
 	std::vector<glm::vec2> growth; // townspeople and year of a real city, empty when city_gen made the town up
 	camera now, aim;
 	look town;
 	life doings;
 	happenings now_here;
+	flag_picture flag;
+	dcon::national_identity_id flag_of;
+	dcon::government_flag_id flag_kind;
 	std::vector<label> names;
 	uint16_t name_font = 0;
 	bool show_names = true;
@@ -126,7 +131,7 @@ void names_layer::render(sys::state& state, int32_t, int32_t) noexcept {
 	}
 }
 
-layout layout_of(city_gen::plan const& p) {
+layout layout_of(city_gen::plan const& p, city_gen::style built) {
 	auto spots = [](std::vector<city_gen::place> const& l) {
 		std::vector<spot> r;
 		for(auto const& q : l)
@@ -158,6 +163,8 @@ layout layout_of(city_gen::plan const& p) {
 		l.rails.push_back(line(r));
 	l.lane = line(p.lane);
 	l.wall_top = p.wall_top;
+	if(!p.palace.empty())
+		l.rulers = town_palace(p.palace[0].x, p.palace[0].y, p.palace[0].turn, manner(built));
 	l.ramparts = p.ramparts;
 	l.mills = false;
 	l.sprawling = true;
@@ -180,6 +187,17 @@ city_gen::peoples peoples_here(sys::state& state) {
 	return p;
 }
 
+// A palace stands in the capital, and in every town that some country in the game's files calls its capital, whether or not it exists now
+bool has_palace(sys::state& state, dcon::province_id p) {
+	auto owner = state.world.province_get_nation_from_province_ownership(p);
+	if(owner && state.world.nation_get_capital(owner) == p)
+		return true;
+	for(auto tag : state.world.in_national_identity)
+		if(tag.get_capital() == p)
+			return true;
+	return false;
+}
+
 // What the game knows about a place, in the few words city_gen understands
 city_gen::site site_of(sys::state& state, dcon::province_id p) {
 	using namespace city_gen;
@@ -198,6 +216,7 @@ city_gen::site site_of(sys::state& state, dcon::province_id p) {
 
 	site s;
 	s.seed = state.world.province_get_provid(p);
+	s.ruled_from = has_palace(state, p);
 
 	auto const known = peoples_here(state);
 	auto unknown = [&](char const* what, std::string_view name) {
@@ -264,13 +283,14 @@ city_gen::site site_of(sys::state& state, dcon::province_id p) {
 bool load_town(sys::state& state, dcon::province_id p, int32_t id) {
 	auto town = town_file(state, id, ".city");
 	if(!town) {
-		auto t = city_gen::make(site_of(state, p));
+		auto s = site_of(state, p);
+		auto t = city_gen::make(s);
 		auto pic = [](city_gen::picture const& i) { return picture{i.rgba.data(), i.size, i.size}; };
 		v.growth.clear();
 		static constexpr uint8_t nothing[4] = {0, 0, 0, 0}; // no land waits to be filled in here
 		if(!v.gl.load(t.file.data(), t.file.size(), pic(t.land), pic(t.built), pic(t.mask), pic(t.far_land), picture{nothing, 1, 1}))
 			return false;
-		v.doings.move_to(layout_of(t.places));
+		v.doings.move_to(layout_of(t.places, s.houses));
 		name_places({}); // nobody has named anything here
 		return true;
 	}
@@ -294,7 +314,7 @@ bool load_town(sys::state& state, dcon::province_id p, int32_t id) {
 	auto a = ogl::load_stb_image(*land), b = ogl::load_stb_image(*built), c = ogl::load_stb_image(*mask), d = ogl::load_stb_image(*far_land), e = ogl::load_stb_image(*zones);
 	auto pic = [](ogl::image const& i) { return picture{i.data, i.size_x, i.size_y}; };
 	auto content = simple_fs::view_contents(*town);
-	if(!a.data || !b.data || !c.data || !d.data || !e.data || !v.gl.load(content.data, content.file_size, pic(a), pic(b), pic(c), pic(d), pic(e)))
+	if(!a.data || !b.data || !c.data || !d.data || !e.data || !v.gl.load(content.data, content.file_size, pic(a), pic(b), pic(c), pic(d), pic(e), here.changes))
 		return false;
 	v.growth = here.growth;
 	v.doings.move_to(here);
@@ -327,6 +347,35 @@ trade trade_of(std::string_view name) { // from the building names the game and 
 uint32_t colour_of(sys::state& state, dcon::nation_id n) {
 	auto c = state.world.nation_get_color(n);
 	return uint32_t(sys::int_red_from_int(c)) << 16 | uint32_t(sys::int_green_from_int(c)) << 8 | uint32_t(sys::int_blue_from_int(c));
+}
+
+// The flag the game shows for whoever holds the town, in few colours. Only while drawing, because it asks the graphics card.
+void read_flag(sys::state& state) {
+	auto holder = state.world.province_get_nation_from_province_control(v.province);
+	auto tag = holder ? state.world.nation_get_identity_from_identity_holder(holder) : dcon::national_identity_id{};
+	auto kind = holder ? culture::get_current_flag_type(state, holder) : dcon::government_flag_id{};
+	if(tag == v.flag_of && kind == v.flag_kind)
+		return;
+	v.flag_of = tag;
+	v.flag_kind = kind;
+	v.flag = flag_picture{};
+	auto texture = tag ? ogl::get_flag_handle(state, tag, kind) : GLuint(0);
+	if(!texture)
+		return; // the country's colour will have to do
+	GLint before = 0, w = 0, h = 0, packing = 4;
+	glGetIntegerv(GL_TEXTURE_BINDING_2D, &before);
+	glGetIntegerv(GL_PACK_ALIGNMENT, &packing);
+	glBindTexture(GL_TEXTURE_2D, texture);
+	glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &w);
+	glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &h);
+	if(w >= flag_picture::w && h >= flag_picture::h && w <= 4096 && h <= 4096) {
+		std::vector<uint8_t> dots(size_t(w) * size_t(h) * 4);
+		glPixelStorei(GL_PACK_ALIGNMENT, 1);
+		glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, dots.data());
+		glPixelStorei(GL_PACK_ALIGNMENT, packing);
+		v.flag = shrink_flag(dots.data(), w, h);
+	}
+	glBindTexture(GL_TEXTURE_2D, GLuint(before));
 }
 
 // The game doesn't keep a province's history, only what follows from the last time it changed hands
@@ -420,6 +469,12 @@ happenings look_around(sys::state& state, dcon::province_id p) {
 	auto flying = h.taken ? holder : owner;
 	h.colour = h.rebels ? 0x8b1e1e : flying ? colour_of(state, flying) : 0x777777;
 
+	auto rulers = owner ? state.world.nation_get_government_type(owner) : dcon::government_type_id{};
+	auto banner = rulers ? state.world.government_type_get_flag(rulers) : dcon::government_flag_id{};
+	h.government.by = rule_of(banner ? state.to_string_view(state.world.government_flag_get_filename(banner)) : std::string_view{}, owner && state.world.nation_get_capital(owner) == p);
+	h.government.elections = owner && politics::has_elections(state, owner);
+	h.government.lost = h.taken || h.rebels;
+	h.government.colour = h.colour;
 	h.past = past_of(state, p);
 
 	float total = state.world.province_get_demographics(p, demographics::total);
@@ -470,6 +525,12 @@ void render(sys::state& state) {
 	v.town.year += (year - v.town.year) * g;
 	v.town.walls += (walls - v.town.walls) * g;
 
+	if(v.now_here.rebels) // they have no flag of their own
+		v.now_here.government.flag = flag_picture{};
+	else {
+		read_flag(state);
+		v.now_here.government.flag = v.flag;
+	}
 	v.doings.update(v.gl, v.town, v.now_here, dt);
 
 	GLint target = 0;
@@ -497,7 +558,8 @@ bool available(sys::state& state, dcon::province_id p) {
 
 void open(sys::state& state, dcon::province_id p) {
 	auto id = int32_t(state.world.province_get_provid(p));
-	if(!v.gl.ready() || v.loaded_id != id) {
+	bool palace = has_palace(state, p); // an invented town is made anew when it becomes a capital or stops being one
+	if(!v.gl.ready() || v.loaded_id != id || (v.growth.empty() && v.palace != palace)) {
 		v.loaded_id = -1;
 		if(!load_town(state, p, id)) {
 			state.console_log("City view: " + (v.gl.error().empty() ? std::string("the town could not be read") : v.gl.error()));
@@ -505,6 +567,7 @@ void open(sys::state& state, dcon::province_id p) {
 			return;
 		}
 		v.loaded_id = id;
+		v.palace = palace;
 	}
 	if(!v.root)
 		v.root = std::make_unique<names_layer>();

@@ -9,6 +9,7 @@ Work happens on the branch `city-view`.
 - Copenhagen (province 372) has town files in `assets/city`. Every other province on land gets an invented town. Another real city only needs its own files there, no code: see "Files per province".
 - What the game does shows in every town, in the spirit of Rome: Total War. See "What the game changes" below.
 - Copenhagen has the prototype's 19 place names, each with a dark plate. N hides and shows them. Invented towns have no names.
+- Christiansborg and the palaces of invented capitals show who governs, see "The seat of government".
 - In the browser prototype but not here yet: street level.
 
 ## Code
@@ -16,6 +17,7 @@ Work happens on the branch `city-view`.
 - `src/city/city_gl.*` draws a town. It knows nothing about the game: it gets a town file, four pictures, a camera and a `look` (year, walls, time, hour).
 - `src/city/city_life.*` turns a plain list of facts (`happenings`) into models and smoke for the renderer, and a `layout` says where they go in this particular town. It knows nothing about the game state either, so it can be tried outside the game.
 - `src/city/city_places.cpp` reads a real city's places file into such a `layout`.
+- `src/city/city_seat.*` builds the one building a country is ruled from, dressed for its government. It knows nothing about the game state.
 - `src/city/city_scene.*` connects it to the game: scene properties, input, and `look_around`, which reads the province into `happenings`. That only runs in `on_game_state_update` and when the view opens, never while drawing.
 - `src/city/city_gen.*` invents a town when there is no town file. It knows nothing about the game or the graphics, and returns the same bytes and pictures a baked town would have, plus a `plan` of the ground it kept free for what the game builds.
 - `src/city/city_peoples.*` reads `assets/city/peoples.txt`, which says how each culture builds and where each religion worships. It knows nothing about the game.
@@ -34,6 +36,7 @@ Work happens on the branch `city-view`.
 | own and allied regiments here | a camp on the common to the south |
 | enemy regiments, siege, occupation | a camp to the north, gun smoke, fires |
 | rebels, high militancy | fires |
+| government, and whether this is the capital | the tower, walls, flags and square of the seat of government |
 | conquered in a war | blocks in ruins for half a year, then scaffolding, and whole again after six years |
 | foreign rule after a conquest, or an occupation | guards and the owner's flag at the market and the gates, fewer as nationalism wears off over 20 years |
 | won back by a country with a core | the flag at the same places for two years, no guards |
@@ -46,6 +49,38 @@ The traces of a conquest come from three things the game saves: the province's n
 In Copenhagen the filled-in land waits for the game as well: the rail yards for railroad 2, the shipyard island for naval base 2, the north harbour for naval base 3, and the industrial quay for eight factory levels.
 
 A real city's layout is read from its places file, Copenhagen's from `372_places.txt`. An invented town gets one from `set_aside` in `city_gen.cpp`.
+
+## The seat of government
+
+One building keeps its place and shape, and the government changes how it looks. `look_around` fills in `happenings::government`, `rule_of` picks the look, and `seat_model` builds all of it as one model, which is built again only when something in `power` changes.
+
+| Look | Governments, by `flagType` in `common/governments.txt` | What shows it |
+| --- | --- | --- |
+| `crown` | `monarchy` | ochre and gilding, a crown on the spire, household cavalry, the king on horseback |
+| `republic` | `republic`, and any without a flag type | pale walls, a plain copper spire with a vane, national flags |
+| `fascist` | `fascist` | a row of square pillars, a blunt tower without a spire, long banners, an empty square |
+| `communist` | `communist` | a stepped tower with a red star, reliefs of workers, red flags, a tribune |
+| `elsewhere` | not the capital | plain walls, a low roof on the tower, one flag, nobody on the square |
+
+- Elections matter too. In a republic people gather round a speaker when there are elections, and soldiers and guns hold the square when there are none. A monarchy with elections has fewer guards, and people come along.
+- That covers every government in the base game (8), Divergences of Darkness (14) and HPM (9) without a list of names. Theocracy and the colonial company have no flag type and no elections, so they get the republic with soldiers.
+- Held by an enemy or by rebels, the building keeps its look but flies the holder's flag, and the square is empty.
+- The flags are the game's own. `read_flag` in `city_scene.cpp` reads the picture back from the graphics card and keeps 24 by 16 colours. Without a picture, and for rebels, the flag has one colour.
+- The fascist banners have the country's colour and three plain gold bars, and no real party's mark.
+
+Another real city needs only lines in its places file. `tools/city_power` checks the looks and draws Copenhagen's in Actions, without the game.
+
+Copenhagen: the real palace had no tower between 1794 and the third palace, begun in 1906, and lay in ruins after the fire of 1884. Here the building with its tower stands all the time, on the real one's ground.
+
+### In invented towns
+
+The capital gets a palace with a square. So does every town that some country in the game's files calls its capital, even if that country doesn't exist now: it then has the plain look of `elsewhere`. `has_palace` in `city_scene.cpp` decides, and the town is made anew if the answer has changed when the view opens.
+
+- `find_palace` in `city_gen.cpp` picks the ground: near the market, in line with the streets, front towards the market, dry, and clear of the main roads and the wall. It looks only at the finished blocks, so it does not depend on the shape of the town. `make_way` then cuts the ground out of the blocks and streets. The rest of the town is the same as without a palace.
+- `town_palace` in `city_seat.cpp` puts the building there. It follows the seven ways of building in `peoples.txt`: a spire (`northern`), a bell tower (`southern`), a turquoise dome and a tall gate (`arab`), swept roofs and red pillars (`east_asian`), pavilions with domes (`indian`), clay towers and buttresses (`african`), a dome on columns (`new_world`).
+- Monarchies and republics build in their own tradition. Fascists and communists keep their own towers, pillars and reliefs everywhere.
+
+`city_gen_test` checks that there is room in many towns and that the rest of the town stays the same.
 
 ## Place names
 
@@ -87,6 +122,13 @@ Named by the province id from the game files, here with Copenhagen's 372. A real
 | `wall_top <metres>` | height of the wall, 8.6 if left out |
 | `ramparts yes` or `no` | room for guns and mills on the wall, yes if left out |
 | `mills yes` or `no` | windmills on every other bastion, yes if left out |
+| `seat <east> <north> <direction>` | the seat of government: the foot of the middle of its front, and the way the front faces. The lines below are measured from there, outwards and to the left when looking out. |
+| `seat_wing <out> <left> <out> <left> <height>` | one wing, from its nearest to its farthest corner. The first one has the front. At least one. |
+| `seat_tower <out> <left> <half width> <height>` | its tower |
+| `seat_square <from> <to> <from> <to>` | the open square in front: from and to outwards, then across |
+| `seat_yard` and the same four | a second open space, for guards |
+| `leave_out <year> <east> <north> ...` | leave out what the town file has inside these corners, if it was built or torn down in that year |
+| `always_there <year> <east> <north> ...` | what was built there that year stands from the start, and what was torn down that year never did |
 | `name <east> <north> <up> <year> <walls> <text>` | a place name, the most important first. The year is the one it first shows, 0 for always. Walls is `always`, `with_walls` or `without_walls`. The text runs to the end of the line and is a localisation key or the name itself. |
 
 Everything but `people` can be left out, such as quays in a city without a harbour. A mistake in the file keeps the view from opening, and the console names the line. Actions reads every places file the same way on each push that changes one (`tools/city_places`), which checks the writing but not whether a spot is a sensible one.

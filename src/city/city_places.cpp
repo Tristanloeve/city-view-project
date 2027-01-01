@@ -17,6 +17,7 @@ bool read_places(std::string_view text, layout& l, std::string& wrong) {
 	struct { std::string_view word; bool& value; } const choices[] = {{"ramparts", l.ramparts}, {"mills", l.mills}};
 
 	int32_t number = 0;
+	bool has_seat = false;
 	auto fail = [&](std::string const& why) {
 		wrong = "line " + std::to_string(number) + ": " + why;
 		return false;
@@ -106,6 +107,32 @@ bool read_places(std::string_view text, layout& l, std::string& wrong) {
 			if(!l.growth.empty() && (n[0] <= l.growth.back().x || n[1] < l.growth.back().y))
 				return fail("people must go from the smallest to the largest, and the years with them");
 			l.growth.emplace_back(n[0], n[1]);
+		} else if(word == "seat") {
+			if(n.size() != 3)
+				return fail("seat takes east, north and the direction its front faces");
+			l.rulers.x = n[0];
+			l.rulers.y = n[1];
+			l.rulers.turn = n[2];
+			has_seat = true;
+		} else if(word == "seat_wing") {
+			if(n.size() != 5 || n[2] - n[0] < 2.f || n[3] - n[1] < 2.f || n[4] < 8.f)
+				return fail("seat_wing takes the nearest corner, the farthest corner and a height of 8 or more");
+			l.rulers.wings.push_back(seat::wing{n[0], n[1], n[2], n[3], n[4]});
+		} else if(word == "seat_tower") {
+			if(n.size() != 4 || n[2] <= 0.f || n[3] < 40.f)
+				return fail("seat_tower takes two numbers for its middle, half its width and a height of 40 or more");
+			l.rulers.tower = glm::vec4(n[0], n[1], n[2], n[3]);
+		} else if(word == "seat_square" || word == "seat_yard") {
+			if(n.size() != 4 || n[1] <= n[0] || n[3] <= n[2])
+				return fail(std::string(word) + " takes from and to outwards, and then from and to across");
+			(word == "seat_square" ? l.rulers.square : l.rulers.yard) = glm::vec4(n[0], n[1], n[2], n[3]);
+		} else if(word == "leave_out" || word == "always_there") {
+			if(n.size() < 7 || n.size() % 2 != 1)
+				return fail(std::string(word) + " takes a year and three corners or more, each east and north");
+			makeover m{{}, int32_t(n[0]), word == "leave_out"};
+			for(size_t i = 1; i < n.size(); i += 2)
+				m.inside.emplace_back(n[i], n[i + 1]);
+			l.changes.push_back(std::move(m));
 		} else if(word == "wall_top") {
 			if(n.size() != 1)
 				return fail("wall_top takes one height");
@@ -113,6 +140,10 @@ bool read_places(std::string_view text, layout& l, std::string& wrong) {
 		} else {
 			return fail("\"" + std::string(word) + "\" is not something a town can have");
 		}
+	}
+	if(has_seat != l.rulers.stands()) {
+		wrong = has_seat ? "seat needs at least one seat_wing" : "seat_wing needs a seat";
+		return false;
 	}
 	if(l.growth.empty()) {
 		wrong = "no line with people, so the size of the town is not known";

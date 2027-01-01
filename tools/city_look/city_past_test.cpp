@@ -1,5 +1,5 @@
 // Checks what the last change of hands does to a town, without the game and without a graphics card.
-// Build: c++ -std=c++20 -O1 -I src/city tools/city_look/city_past_test.cpp src/city/city_life.cpp
+// Build: c++ -std=c++20 -O1 -I src/city tools/city_look/city_past_test.cpp src/city/city_life.cpp src/city/city_seat.cpp
 // Needs the headers of GLEW and GLM, but links with neither.
 #include "city_life.hpp"
 #include <cstdio>

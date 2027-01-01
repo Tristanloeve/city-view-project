@@ -17,7 +17,7 @@ jobs:
           src/city
           tools
     - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglew-dev libglm-dev
-    - run: clang++ -std=c++20 -O1 -Wall -Wextra -fsanitize=address,undefined -I src/city -I /usr/include/GL tools/city_look/city_past_test.cpp src/city/city_life.cpp -o city_past_test
+    - run: clang++ -std=c++20 -O1 -Wall -Wextra -fsanitize=address,undefined -I src/city -I /usr/include/GL tools/city_look/city_past_test.cpp src/city/city_life.cpp src/city/city_seat.cpp -o city_past_test
     - run: ./city_past_test
     - run: clang++ -std=c++20 -O2 -Wall -Wextra -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp -pthread -o city_gen_test
     - run: ./city_gen_test check 1 60
@@ -32,7 +32,7 @@ jobs:
           src/city
           tools
     - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglew-dev libglm-dev libglfw3-dev libgl1-mesa-dri xvfb python3-pil
-    - run: clang++ -std=c++20 -O2 -Wall -Wextra -I src/city -I /usr/include/GL tools/city_look/city_look.cpp src/city/city_gen.cpp src/city/city_gl.cpp src/city/city_life.cpp src/city/city_places.cpp -pthread -lglfw -lGLEW -lGL -o city_look
+    - run: clang++ -std=c++20 -O2 -Wall -Wextra -I src/city -I /usr/include/GL tools/city_look/city_look.cpp src/city/city_gen.cpp src/city/city_gl.cpp src/city/city_life.cpp src/city/city_places.cpp src/city/city_seat.cpp -pthread -lglfw -lGLEW -lGL -o city_look
     - name: Draw
       shell: bash
       run: |

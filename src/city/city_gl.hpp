@@ -13,6 +13,12 @@
 
 namespace city_view {
 
+struct makeover { // a building in the town file that a model takes the place of, or that stands from the start
+	std::vector<glm::vec2> inside; // metres east and north of the middle
+	int32_t year = 0;              // what was built or torn down here in this year
+	bool gone = false;             // leave it out. Otherwise the new building has always stood and the old one never did
+};
+
 struct picture {
 	uint8_t const* rgba = nullptr; // 4 channels, first row is north
 	int32_t w = 0;
@@ -78,7 +84,7 @@ public:
 	std::string const& error() const {
 		return message;
 	}
-	bool load(char const* data, size_t size, picture land, picture town, picture mask, picture far_land, picture zone);
+	bool load(char const* data, size_t size, picture land, picture town, picture mask, picture far_land, picture zone, std::vector<makeover> const& changes = {});
 	int32_t set_model(int32_t id, pile const& p); // id -1 makes a new one
 	void draw(int32_t width, int32_t height, camera const& c, look const& l, GLuint target);
 	void unload();
@@ -119,6 +125,7 @@ private:
 
 	GLuint program(char const* vs, char const* fs);
 	GLuint make_texture(picture p, bool srgb);
+	void make_over(std::vector<makeover> const& changes, char const* vertices, size_t count, char const* indices);
 	void make_trees(int16_t const* t, size_t n);
 	void make_earth(earthwork& e, int16_t const* v, size_t nv, uint32_t const* ix, size_t ni);
 	void scene(glm::mat4 const& vp, look const& l, bool shadow);

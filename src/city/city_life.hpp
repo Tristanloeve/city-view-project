@@ -1,7 +1,7 @@
 #pragma once
 // What the game has done to a town: works, railways, ships, forts, camps, fires and snow.
 // Turns a plain list of facts into models and smoke for the renderer. Knows nothing about the game state.
-#include "city_gl.hpp"
+#include "city_seat.hpp"
 #include <string_view>
 
 namespace city_view {
@@ -46,6 +46,7 @@ struct happenings {
 	float month = 6.f;                                // 0 is the first of January, in a southern town the first of July
 	float cold = 1.f;                                 // 0 where it never snows, 1 where it always does in winter
 	uint32_t colour = 0xc8102e, foe_colour = 0x4b5a78;
+	power government;                                 // only looked at where the town has a seat
 };
 
 struct spot { // metres east and north of the middle, and a direction counter-clockwise from east
@@ -75,6 +76,8 @@ struct layout {
 	std::vector<glm::vec2> lane;  // where trading ships sail
 	std::vector<name_tag> names;  // the most important first: a name gives way to those before it
 	std::vector<glm::vec2> growth; // townspeople and the year the real city had that many; empty for an invented town
+	seat rulers;                   // where the country is ruled from, if the town has such a building
+	std::vector<makeover> changes; // what it takes the place of in the town file
 	float wall_top = 8.6f;
 	bool ramparts = true;         // room for mills and guns on the wall
 	bool mills = true;
@@ -118,7 +121,8 @@ private:
 	int32_t engine = -1, wagon[3] = {-1, -1, -1};
 	int32_t sail = -1, bare = -1, steamer = -1, ship_of_line = -1, ironclad = -1;
 	int32_t mill_body = -1, mill_sails = -1, lunette = -1, battery = -1, flag = -1, scaffold = -1, crane = -1;
-	int32_t camp = -1, foe_camp = -1, guard = -1;
+	int32_t camp = -1, foe_camp = -1, guard = -1, seat_shown = -1;
+	power seat_power;
 	float time = 0.f;
 };
 
