@@ -39,6 +39,18 @@ glm::mat4 stand(float x, float y, float up = 0.f, float turn = 0.f, float size =
 	auto m = glm::translate(glm::mat4(1.f), glm::vec3(x, up, -y));
 	return glm::scale(glm::rotate(m, turn, glm::vec3(0.f, 1.f, 0.f)), glm::vec3(size));
 }
+// Sets a thing on the ground below it, leaning with the slope but with its walls still upright
+glm::mat4 grounded(city_land::relief const& hills, glm::mat4 m) {
+	if(hills.empty())
+		return m;
+	float x = m[3].x, y = -m[3].z;
+	constexpr float e = 12.f;
+	float east = (hills.at(x + e, y) - hills.at(x - e, y)) / (2.f * e), north = (hills.at(x, y + e) - hills.at(x, y - e)) / (2.f * e);
+	for(int i = 0; i < 3; ++i)
+		m[i].y += m[i].x * east - m[i].z * north;
+	m[3].y += hills.at(x, y);
+	return m;
+}
 puff cloud(float x, float y, float up, float size, float kind, float strength = 1.f) {
 	return puff{x, up, -y, size, kind, chance(int32_t(x), int32_t(y)), strength};
 }
@@ -235,11 +247,12 @@ glm::vec4 life::track::at(float d) const {
 
 namespace {
 template<typename T>
-void smooth_line(T& t, std::vector<glm::vec2> const& c) {
+void smooth_line(T& t, std::vector<glm::vec2> const& c, float longest = 1e9f) {
 	for(size_t i = 0; i + 1 < c.size(); ++i) {
 		auto a = c[i ? i - 1 : 0], b = c[i], d = c[i + 1], e = c[std::min(i + 2, c.size() - 1)];
-		for(int32_t k = 0; k < 24; ++k) {
-			float u = float(k) / 24.f;
+		int32_t n = std::max(24, int32_t(glm::distance(b, d) / longest));
+		for(int32_t k = 0; k < n; ++k) {
+			float u = float(k) / float(n);
 			t.points.push_back(.5f * (2.f * b + (d - a) * u + (2.f * a - 5.f * b + 4.f * d - e) * u * u + (3.f * b - a - 3.f * d + e) * u * u * u));
 		}
 	}
@@ -269,12 +282,13 @@ void life::make_models(renderer& gl) {
 	rails.resize(here.rails.size(), -1);
 	station.resize(here.rails.size(), -1);
 	for(size_t k = 0; k < tracks.size(); ++k)
-		smooth_line(tracks[k], here.rails[k]);
+		smooth_line(tracks[k], here.rails[k], here.hills.empty() ? 1e9f : 12.f); // short pieces follow the ground
 	if(here.lane.size() > 1)
 		smooth_line(sea_lane, here.lane);
 
 	for(size_t k = 0; k < tracks.size(); ++k) {
 		auto const& t = tracks[k];
+		auto high = [&](size_t i) { return here.hills.at(t.points[i].x, t.points[i].y) - here.hills.at(t.points[0].x, t.points[0].y); };
 		pile p;
 		auto strip = [&](float off, float half, float z, uint32_t colour) {
 			for(size_t i = 1; i < t.points.size(); ++i) {
@@ -283,7 +297,8 @@ void life::make_models(renderer& gl) {
 					return glm::vec2(-d.y, d.x);
 				};
 				auto a = t.points[i - 1] - t.points[0], b = t.points[i] - t.points[0], na = side(i - 1), nb = side(i);
-				p.quad({a + na * (off - half), z}, {b + nb * (off - half), z}, {b + nb * (off + half), z}, {a + na * (off + half), z}, colour);
+				float za = z + high(i - 1), zb = z + high(i);
+				p.quad({a + na * (off - half), za}, {b + nb * (off - half), zb}, {b + nb * (off + half), zb}, {a + na * (off + half), za}, colour);
 			}
 		};
 		for(float o : {-3.f, 3.f}) {
@@ -539,7 +554,7 @@ void life::update(renderer& gl, look& l, happenings const& h, float dt) {
 	time += dt;
 	gl.things.clear();
 	gl.smoke.clear();
-	auto put = [&](int32_t m, glm::mat4 const& w) { gl.things.push_back(thing{m, w}); };
+	auto put = [&](int32_t m, glm::mat4 const& w) { gl.things.push_back(thing{m, grounded(here.hills, w)}); };
 	float ease = 1.f - std::exp(-dt * 1.4f);
 
 	auto goal = l;
@@ -587,7 +602,7 @@ void life::update(renderer& gl, look& l, happenings const& h, float dt) {
 			continue;
 		auto const& t = tracks[k];
 		auto o = t.points[0], d = glm::normalize(t.points[3] - t.points[0]);
-		put(rails[k], stand(o.x, o.y));
+		gl.things.push_back(thing{rails[k], stand(o.x, o.y, here.hills.at(o.x, o.y))}); // the model follows the ground by itself
 		put(station[k], stand(o.x, o.y, 0.f, std::atan2(d.y, d.x)));
 	}
 	struct service {
@@ -723,7 +738,7 @@ void life::update(renderer& gl, look& l, happenings const& h, float dt) {
 		for(auto const& s : ground) {
 			if(n >= std::min(regiments, 16))
 				break;
-			if(glm::length(glm::vec2(s.x, s.y)) < town + 130.f)
+			if((s.distant > 0.f ? s.distant : glm::length(glm::vec2(s.x, s.y))) < town + 130.f)
 				continue;
 			put(model, stand(s.x, s.y, 0.f, s.turn));
 			gl.smoke.push_back(cloud(s.x + 10.f, s.y + 20.f, 1.f, .22f, 0.f, .8f));
@@ -787,6 +802,8 @@ void life::update(renderer& gl, look& l, happenings const& h, float dt) {
 			put(guard, stand(q.x, q.y, 0.f, q.turn));
 		put(flag, stand(q.x - std::cos(q.turn) * 2.f, q.y - std::sin(q.turn) * 2.f, 0.f, .4f));
 	}
+	for(auto& q : gl.smoke)
+		q.y += here.hills.at(q.x, -q.z);
 }
 
 } // namespace city_view

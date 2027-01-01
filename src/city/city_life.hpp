@@ -51,6 +51,7 @@ struct happenings {
 
 struct spot { // metres east and north of the middle, and a direction counter-clockwise from east
 	float x = 0.f, y = 0.f, turn = 0.f;
+	float distant = 0.f; // how far out it is as the town grows, 0 for plain distance
 };
 
 struct name_tag {
@@ -76,6 +77,7 @@ struct layout {
 	std::vector<glm::vec2> lane;  // where trading ships sail
 	std::vector<name_tag> names;  // the most important first: a name gives way to those before it
 	std::vector<glm::vec2> growth; // townspeople and the year the real city had that many; empty for an invented town
+	city_land::relief hills;      // empty where the land is flat
 	float wall_top = 8.6f;
 	bool ramparts = true;         // room for mills and guns on the wall
 	bool mills = true;

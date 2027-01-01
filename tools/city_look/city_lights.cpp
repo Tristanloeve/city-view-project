@@ -36,6 +36,7 @@ bool load(renderer& gl, std::string const& folder, int32_t province, uint32_t se
 		s.houses = city_gen::style(seed % 7);
 		s.coast = true;
 		s.river = true;
+		s.land = city_gen::lie(seed / 10 % 4);
 		auto t = city_gen::make(s);
 		for(auto const& q : t.places.lamps)
 			lamps.emplace_back(q.x, q.y);
@@ -44,10 +45,11 @@ bool load(renderer& gl, std::string const& folder, int32_t province, uint32_t se
 		for(auto const& q : t.places.posts)
 			places.posts.push_back({q.x, q.y, q.turn});
 		places.mills = false;
+		places.hills = t.hills;
 		std::printf("seed %u: %zu lamps\n", seed, lamps.size());
 		auto pic = [](city_gen::picture const& i) { return picture{i.rgba.data(), i.size, i.size}; };
 		uint8_t const nothing[4] = {0, 0, 0, 0};
-		return !lamps.empty() && gl.load(t.file.data(), t.file.size(), pic(t.land), pic(t.built), pic(t.mask), pic(t.far_land), picture{nothing, 1, 1}, lamps);
+		return !lamps.empty() && gl.load(t.file.data(), t.file.size(), pic(t.land), pic(t.built), pic(t.mask), pic(t.far_land), picture{nothing, 1, 1}, lamps, t.hills);
 	}
 	auto base = folder + "/" + std::to_string(province);
 	std::string wrong;

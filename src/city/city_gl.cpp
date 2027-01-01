@@ -22,6 +22,14 @@ float alive(vec4 life) {
 	if(life.w > .5) g *= smoothstep(.3, .95, zones[clamp(int(life.w + .5) - 1, 0, 3)]);
 	return g;
 }
+// How high the ground is at a spot, x and z: the same triangles as city_land::relief::within
+uniform sampler2D relief;
+float ground(vec2 p) {
+	ivec2 n = textureSize(relief, 0) - 1; if(n.x < 1) return 0.;
+	vec2 g = clamp((p + 3400.) / 6800., 0., 1.) * vec2(n); ivec2 i = min(ivec2(g), n - 1); vec2 f = g - vec2(i);
+	float a = texelFetch(relief, i, 0).r, b = texelFetch(relief, i + ivec2(1, 0), 0).r, c = texelFetch(relief, i + ivec2(0, 1), 0).r, d = texelFetch(relief, i + 1, 0).r;
+	return f.x > f.y ? a + f.x * (b - a) + f.y * (d - b) : a + f.y * (c - a) + f.x * (d - c);
+}
 )";
 
 // How badly the spot p (x and z) was hit in the last war. Ruins are not in the town file:
@@ -73,21 +81,22 @@ vec3 street_light(vec3 w) { float l = texture(lamp_map, (w.xz + 3400.) / 6800.).
 char const* const town_vs = R"(
 layout(location = 0) in vec4 pos; layout(location = 1) in vec4 life; layout(location = 2) in vec4 nrm; layout(location = 3) in vec4 col; layout(location = 4) in vec4 info;
 uniform mat4 vp, place;
-out vec3 w, n, c, local, flat_n; out vec4 inf;
+out vec3 w, n, c, local, flat_n; out vec4 inf; out float above;
 void main() {
-	local = pos.xyz * .05; float up = alive(life); vec3 p = local; p.y *= up;
+	local = pos.xyz * .05; float up = alive(life); vec3 p = local; float foot = abs(pos.w) > 1.5 ? pos.w * .05 : 0.; p.y = p.y * up + foot; // pos.w is the ground below, and 1 in the models of the game
 	if(up < .004) p = vec3(0., -900., 0.);
 	w = (place * vec4(p, 1.)).xyz; flat_n = nrm.xyz; n = mat3(place) * nrm.xyz; c = col.rgb; inf = info;
 	float hurt = ruin(w.xz);
 	if(hurt > 0. && up >= .004) {
 		float left = fract(sin(dot(floor(w.xz * 2. + .5), vec2(12.9898, 78.233))) * 43758.5453);
-		w.y = mix(w.y, min(w.y, .7 + 6. * left * left), hurt); c = mix(c, vec3(.045, .04, .035) * (.6 + left), .78 * hurt); inf.y *= step(hurt, .4);
+		w.y = mix(w.y, min(w.y, foot + .7 + 6. * left * left), hurt); c = mix(c, vec3(.045, .04, .035) * (.6 + left), .78 * hurt); inf.y *= step(hurt, .4);
 	}
+	above = w.y - (foot != 0. ? foot : ground(w.xz));
 	gl_Position = vp * vec4(w, 1.);
 }
 )";
 char const* const town_fs = R"(
-in vec3 w, n, c, local, flat_n; in vec4 inf; out vec4 o;
+in vec3 w, n, c, local, flat_n; in vec4 inf; in float above; out vec4 o;
 float hs(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float bx(vec2 f, vec2 a, vec2 b, vec2 s) { vec2 q = clamp((f - a) / s + .5, 0., 1.) * clamp((b - f) / s + .5, 0., 1.); return q.x * q.y; }
 void main() {
@@ -110,7 +119,7 @@ void main() {
 	if(!gl_FrontFacing) m = -m;
 	col = whiten(col, m, w, 1.);
 	vec3 window = mix(mix(vec3(.62, .3, .08), vec3(1., .58, .2), gas), vec3(1.45, 1.1, .68), bulbs);
-	vec3 below = street_light(w) * (1. - smoothstep(1.5, mix(6., 10., electric), w.y));
+	vec3 below = street_light(w) * (1. - smoothstep(1.5, mix(6., 10., electric), above));
 	o = finish(lit(col, m, w) + window * glow * night + col * below, w);
 }
 )";
@@ -120,7 +129,7 @@ uniform mat4 vp; out vec3 w, n, c;
 void main() {
 	float up = alive(vec4(life, 0.)); vec3 p = vec3(pos.x * where.w * .1, pos.y * where.z * .1 * up, pos.z * where.w * .1);
 	if(up < .004) p.y = -900.;
-	w = p + vec3(where.x / 8., life.z > 1.5 ? 8.4 * walls : 0., -where.y / 8.); n = nrm.xyz;
+	vec2 at = vec2(where.x, -where.y) / 8.; w = p + vec3(at.x, ground(at) + (life.z > 1.5 ? 8.4 * walls : 0.), at.y); n = nrm.xyz;
 	float k = fract(sin(where.x * 12.9 + where.y * 7.1) * 437.5); c = mix(vec3(.155, .235, .075), vec3(.28, .36, .12), k) * nrm.w; gl_Position = vp * vec4(w, 1.);
 }
 )";
@@ -132,17 +141,18 @@ void main() { vec3 m = normalize(n); o = finish(lit(whiten(c, m, w, cover), m, w
 char const* const earth_vs = R"(
 layout(location = 0) in vec3 pos; layout(location = 1) in vec3 nrm;
 uniform mat4 vp; uniform float rise; out vec3 w, n, c;
-void main() { w = vec3(pos.x, pos.y * rise, pos.z); n = nrm; c = mix(vec3(.19, .26, .095), vec3(.29, .35, .13), clamp(pos.y / 8., 0., 1.)); gl_Position = vp * vec4(w, 1.); }
+void main() { w = vec3(pos.x, pos.y * rise + ground(pos.xz), pos.z); n = nrm; c = mix(vec3(.19, .26, .095), vec3(.29, .35, .13), clamp(pos.y / 8., 0., 1.)); gl_Position = vp * vec4(w, 1.); }
 )";
 char const* const ground_vs = R"(
-layout(location = 0) in vec2 pos; uniform mat4 vp; uniform float extent; out vec3 w;
-void main() { w = vec3(pos.x * extent, 0., pos.y * extent); gl_Position = vp * vec4(w, 1.); }
+layout(location = 0) in vec2 pos; layout(location = 1) in float high; layout(location = 2) in vec2 slope;
+uniform mat4 vp; uniform float extent; out vec3 w, up;
+void main() { w = vec3(pos.x * extent, high, pos.y * extent); up = vec3(-slope.x, 1., -slope.y); gl_Position = vp * vec4(w, 1.); }
 )";
 char const* const ground_fs = R"(
-in vec3 w; out vec4 o; uniform sampler2D land, town, mask, outer, zone; uniform int wide;
+in vec3 w, up; out vec4 o; uniform sampler2D land, town, mask, outer, zone; uniform int wide; uniform float hole;
 void main() {
-	vec3 c; float paved = 0.;
-	if(wide == 1) { if(max(abs(w.x), abs(w.z)) < 3399.5) discard; c = texture(outer, clamp((w.xz + 10000.) / 20000., .002, .998)).rgb; }
+	vec3 c, slant = normalize(up); float paved = 0.;
+	if(wide == 1) { if(max(abs(w.x), abs(w.z)) < hole) discard; c = texture(outer, clamp((w.xz + 10000.) / 20000., .002, .998)).rgb; }
 	else {
 		vec2 q = (w.xz + 3400.) / 6800.; c = texture(land, q).rgb; vec3 k = texture(mask, q).rgb; float yr = 1740. + k.r * 255.;
 		float t = smoothstep(-2., 2., year - yr) * step(yr, 1990.) * (1. - smoothstep(.15, .6, k.g * walls));
@@ -158,8 +168,8 @@ void main() {
 		vec3 v = normalize(eye - w), r = reflect(-v, n); float fr = .04 + .8 * pow(1. - max(v.y, 0.), 4.);
 		add = wet * (mix(sky_low, sky_top, clamp(r.y * 1.4, 0., 1.)) * fr + sun_col / 3. * min(pow(max(dot(r, sun_dir), 0.), 160.) * .9, .55) * fade); c = mix(c, c * (1. - fr), wet);
 	}
-	c = mix(whiten(c, vec3(0., 1., 0.), w, 1. - .5 * paved * (1. - smoothstep(.0, .05, c.g - c.r))), c, wet);
-	o = finish(lit(c, vec3(0., 1., 0.), w) + add + c * street_light(w) * paved * (1. - wet) * (1. - ruin(w.xz)), w);
+	c = mix(whiten(c, slant, w, 1. - .5 * paved * (1. - smoothstep(.0, .05, c.g - c.r))), c, wet);
+	o = finish(lit(c, slant, w) + add + c * street_light(w) * paved * (1. - wet) * (1. - ruin(w.xz)), w);
 }
 )";
 char const* const sky_vs = R"(
@@ -201,7 +211,7 @@ char const* const lamp_vs = R"(
 layout(location = 0) in vec3 pos; layout(location = 1) in vec4 nrm; layout(location = 2) in vec2 where; layout(location = 3) in vec4 life;
 uniform mat4 vp; uniform vec3 eye; uniform float gas, electric; out vec3 w, n; out float top;
 void main() {
-	vec3 foot = vec3(where.x, 0., -where.y); float up = alive(life) * gas * (1. - smoothstep(.15, .5, ruin(foot.xz))); w = foot + vec3(pos.x, pos.y * mix(3.6, 6.4, electric) * up, pos.z); n = nrm.xyz; top = nrm.w;
+	vec3 foot = vec3(where.x, ground(vec2(where.x, -where.y)), -where.y); float up = alive(life) * gas * (1. - smoothstep(.15, .5, ruin(foot.xz))); w = foot + vec3(pos.x, pos.y * mix(3.6, 6.4, electric) * up, pos.z); n = nrm.xyz; top = nrm.w;
 	gl_Position = up < .01 || distance(foot, eye) > 900. ? vec4(2., 2., 2., 1.) : vp * vec4(w, 1.);
 }
 )";
@@ -215,7 +225,7 @@ layout(location = 2) in vec2 where; layout(location = 3) in vec4 life;
 uniform mat4 vp; uniform vec3 eye, cam_right, cam_up; uniform float gas, electric, time; out vec2 uv; out vec3 w; out float power;
 void main() {
 	uv = vec2(gl_VertexID == 1 || gl_VertexID == 2 || gl_VertexID == 4 ? 1. : -1., gl_VertexID == 2 || gl_VertexID == 4 || gl_VertexID == 5 ? 1. : -1.);
-	float up = alive(life) * gas * (1. - smoothstep(.15, .5, ruin(vec2(where.x, -where.y)))); w = vec3(where.x, mix(3.4, 6.1, electric) * up, -where.y); float far = distance(w, eye), least = far * .0024, r = max(mix(1.1, 1.7, electric), least);
+	float up = alive(life) * gas * (1. - smoothstep(.15, .5, ruin(vec2(where.x, -where.y)))); w = vec3(where.x, ground(vec2(where.x, -where.y)) + mix(3.4, 6.1, electric) * up, -where.y); float far = distance(w, eye), least = far * .0024, r = max(mix(1.1, 1.7, electric), least);
 	float flicker = 1. - .12 * (1. - electric) * (.5 + .5 * sin(time * 5. + where.x * 3.1 + where.y * 1.7));
 	power = up * flicker * mix(1., .55, smoothstep(600., 3500., far)); w += normalize(eye - w) * .7 + (cam_right * uv.x + cam_up * uv.y) * r;
 	gl_Position = power < .01 ? vec4(2., 2., 2., 1.) : vp * vec4(w, 1.);
@@ -354,7 +364,34 @@ void renderer::make_earth(earthwork& e, int16_t const* s, size_t nv, uint32_t co
 	glGenBuffers(1, &e.ibo); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, e.ibo); glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(ni * 4), ix, GL_STATIC_DRAW); e.count = GLsizei(ni);
 }
 
-bool renderer::load(char const* data, size_t size, picture land, picture town, picture mask, picture far_land, picture zone, std::vector<glm::vec2> const& lamps) {
+void renderer::make_land() {
+	float const flat = 0.f; int32_t n = hills.empty() ? 1 : city_land::fine_cells + 1;
+	glGenTextures(1, &relief_tex); glBindTexture(GL_TEXTURE_2D, relief_tex); glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, n, n, 0, GL_RED, GL_FLOAT, hills.empty() ? &flat : hills.fine.data());
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	if(hills.empty()) return;
+	struct corner { float x, z, high, slope_x, slope_z; };
+	std::vector<corner> v; std::vector<uint32_t> ix;
+	auto sheet = [&](int32_t cells, float half, bool ring) {
+		auto base = uint32_t(v.size()); float step = 2.f * half / float(cells);
+		for(int32_t j = 0; j <= cells; ++j) for(int32_t i = 0; i <= cells; ++i) {
+			float x = float(i) * step - half, z = float(j) * step - half; bool seam = ring || i == 0 || j == 0 || i == cells || j == cells;
+			float e = seam ? city_land::wide_step : step; // both sheets see the same slope where they meet
+			v.push_back({x, z, hills.at(x, -z), (hills.at(x + e, -z) - hills.at(x - e, -z)) / (2.f * e), (hills.at(x, -z - e) - hills.at(x, -z + e)) / (2.f * e)});
+		}
+		for(int32_t j = 0; j < cells; ++j) for(int32_t i = 0; i < cells; ++i) {
+			if(ring && std::max(std::abs((float(i) + .5f) * step - half), std::abs((float(j) + .5f) * step - half)) < half_size) continue;
+			uint32_t a = base + uint32_t(j * (cells + 1) + i), c = a + uint32_t(cells) + 1; for(uint32_t k : {a, a + 1, c + 1, a, c + 1, c}) ix.push_back(k);
+		}
+	};
+	sheet(city_land::fine_cells, city_land::fine_half, false); ground_near = GLsizei(ix.size()); sheet(city_land::wide_cells, city_land::wide_half, true); ground_all = GLsizei(ix.size());
+	glGenVertexArrays(1, &land_vao); glBindVertexArray(land_vao); glGenBuffers(1, &land_vbo); glBindBuffer(GL_ARRAY_BUFFER, land_vbo); glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(v.size() * sizeof(corner)), v.data(), GL_STATIC_DRAW);
+	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(corner), nullptr); glVertexAttribPointer(1, 1, GL_FLOAT, GL_FALSE, sizeof(corner), reinterpret_cast<void*>(8)); glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(corner), reinterpret_cast<void*>(12)); for(GLuint i = 0; i < 3; ++i) glEnableVertexAttribArray(i);
+	glGenBuffers(1, &land_ibo); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, land_ibo); glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(ix.size() * 4), ix.data(), GL_STATIC_DRAW);
+}
+
+bool renderer::load(char const* data, size_t size, picture land, picture town, picture mask, picture far_land, picture zone, std::vector<glm::vec2> const& lamps, city_land::relief const& lie) {
 	unload(); uint32_t hd[3];
 	if(size < 16 || std::memcmp(data, "CITY", 4) != 0) { message = "not a town file"; return false; }
 	std::memcpy(hd, data + 4, 12); if(hd[0] != 1 || hd[1] > 4096 || hd[2] != 7) { message = "unknown town file version"; return false; }
@@ -363,7 +400,8 @@ bool renderer::load(char const* data, size_t size, picture land, picture town, p
 	uint32_t len[7]; std::memcpy(len, data + at, 28); at += 28; char const* blk[7]; for(int i = 0; i < 7; ++i) { if(len[i] > size - at) { message = "town file is cut short"; parts.clear(); return false; } blk[i] = data + at; at += len[i]; }
 	for(auto const& p : parts) if((size_t(p.first) + p.count) * 4 > len[1]) { message = "town file is damaged"; parts.clear(); return false; }
 	p_town = program(town_vs, town_fs); p_tree = program(tree_vs, plain_fs); p_earth = program(earth_vs, plain_fs); p_ground = program(ground_vs, ground_fs); p_sky = program(sky_vs, sky_fs); p_smoke = program(smoke_vs, smoke_fs); p_lamp = program(lamp_vs, lamp_fs); p_glow = program(glow_vs, glow_fs);
-	p_town_s = program(town_vs, none_fs); p_tree_s = program(tree_vs, none_fs); p_earth_s = program(earth_vs, none_fs); if(!message.empty()) { unload(); return false; }
+	p_town_s = program(town_vs, none_fs); p_tree_s = program(tree_vs, none_fs); p_earth_s = program(earth_vs, none_fs); p_ground_s = program(ground_vs, none_fs); if(!message.empty()) { unload(); return false; }
+	hills = lie; make_land();
 	glGenVertexArrays(1, &vao); glBindVertexArray(vao); glGenBuffers(1, &vbo); glBindBuffer(GL_ARRAY_BUFFER, vbo); glBufferData(GL_ARRAY_BUFFER, len[0], blk[0], GL_STATIC_DRAW);
 	glVertexAttribPointer(0, 4, GL_SHORT, GL_FALSE, 28, nullptr); glVertexAttribPointer(1, 4, GL_SHORT, GL_FALSE, 28, reinterpret_cast<void*>(8)); glVertexAttribPointer(2, 4, GL_BYTE, GL_TRUE, 28, reinterpret_cast<void*>(16)); glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, GL_TRUE, 28, reinterpret_cast<void*>(20)); glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, GL_FALSE, 28, reinterpret_cast<void*>(24));
 	for(GLuint i = 0; i < 5; ++i) glEnableVertexAttribArray(i);
@@ -382,15 +420,15 @@ bool renderer::load(char const* data, size_t size, picture land, picture town, p
 void renderer::unload() {
 	for(auto& m : models) { glDeleteVertexArrays(1, &m.vao); glDeleteBuffers(1, &m.vbo); glDeleteBuffers(1, &m.ibo); }
 	models.clear(); things.clear(); smoke.clear();
-	for(GLuint* v : {&vao, &tree_vao, &west.vao, &east.vao, &sheet_vao, &empty_vao, &smoke_vao, &lamp_vao, &glow_vao}) if(*v) { glDeleteVertexArrays(1, v); *v = 0; }
-	for(GLuint* b : {&vbo, &ibo, &tree_vbo, &tree_inst, &west.vbo, &west.ibo, &east.vbo, &east.ibo, &smoke_vbo, &lamp_vbo, &lamp_inst}) if(*b) { glDeleteBuffers(1, b); *b = 0; }
-	for(GLuint* t : {&tex[0], &tex[1], &tex[2], &tex[3], &tex[4], &shadow_tex, &lamp_map}) if(*t) { glDeleteTextures(1, t); *t = 0; }
-	for(GLuint* p : {&p_town, &p_tree, &p_earth, &p_ground, &p_sky, &p_smoke, &p_lamp, &p_glow, &p_town_s, &p_tree_s, &p_earth_s}) if(*p) { glDeleteProgram(*p); *p = 0; }
-	if(shadow_fbo) { glDeleteFramebuffers(1, &shadow_fbo); shadow_fbo = 0; } parts.clear();
+	for(GLuint* v : {&vao, &tree_vao, &west.vao, &east.vao, &sheet_vao, &empty_vao, &smoke_vao, &lamp_vao, &glow_vao, &land_vao}) if(*v) { glDeleteVertexArrays(1, v); *v = 0; }
+	for(GLuint* b : {&vbo, &ibo, &tree_vbo, &tree_inst, &west.vbo, &west.ibo, &east.vbo, &east.ibo, &smoke_vbo, &lamp_vbo, &lamp_inst, &land_vbo, &land_ibo}) if(*b) { glDeleteBuffers(1, b); *b = 0; }
+	for(GLuint* t : {&tex[0], &tex[1], &tex[2], &tex[3], &tex[4], &shadow_tex, &lamp_map, &relief_tex}) if(*t) { glDeleteTextures(1, t); *t = 0; }
+	for(GLuint* p : {&p_town, &p_tree, &p_earth, &p_ground, &p_sky, &p_smoke, &p_lamp, &p_glow, &p_town_s, &p_tree_s, &p_earth_s, &p_ground_s}) if(*p) { glDeleteProgram(*p); *p = 0; }
+	if(shadow_fbo) { glDeleteFramebuffers(1, &shadow_fbo); shadow_fbo = 0; } parts.clear(); hills = {};
 }
 
 void renderer::common(GLuint p, glm::mat4 const& vp, look const& l) {
-	glUseProgram(p); um(p, "vp", vp); um(p, "shadow_vp", shadow_vp); u1(p, "year", l.year); u1(p, "walls", l.walls); u1(p, "snow", l.snow); glUniform4fv(glGetUniformLocation(p, "zones"), 1, l.zones); u1(p, "time", l.time); u3(p, "sun_dir", sky.dir); u3(p, "sun_col", sky.sun * sky.sun_i); u3(p, "hemi_up", sky.up * sky.hemi_i); u3(p, "hemi_down", sky.down * sky.hemi_i); u3(p, "sky_top", sky.top); u3(p, "sky_low", sky.low); u3(p, "eye", eye); u1(p, "night", sky.night); u1(p, "fog_near", fog_near); u1(p, "fog_far", fog_far); ui(p, "shadow_map", 4); ui(p, "lamp_map", 6); u1(p, "gas", l.gas); u1(p, "electric", l.electric); u1(p, "bulbs", l.bulbs);
+	glUseProgram(p); um(p, "vp", vp); um(p, "shadow_vp", shadow_vp); u1(p, "year", l.year); u1(p, "walls", l.walls); u1(p, "snow", l.snow); glUniform4fv(glGetUniformLocation(p, "zones"), 1, l.zones); u1(p, "time", l.time); u3(p, "sun_dir", sky.dir); u3(p, "sun_col", sky.sun * sky.sun_i); u3(p, "hemi_up", sky.up * sky.hemi_i); u3(p, "hemi_down", sky.down * sky.hemi_i); u3(p, "sky_top", sky.top); u3(p, "sky_low", sky.low); u3(p, "eye", eye); u1(p, "night", sky.night); u1(p, "fog_near", fog_near); u1(p, "fog_far", fog_far); ui(p, "shadow_map", 4); ui(p, "lamp_map", 6); ui(p, "relief", 7); u1(p, "gas", l.gas); u1(p, "electric", l.electric); u1(p, "bulbs", l.bulbs);
 }
 
 void renderer::scene(glm::mat4 const& vp, look const& l, bool shadow) {
@@ -406,6 +444,7 @@ void renderer::scene(glm::mat4 const& vp, look const& l, bool shadow) {
 	p = shadow ? p_tree_s : p_tree; common(p, vp, l); u1(p, "cover", .55f); glBindVertexArray(tree_vao); glDrawArraysInstanced(GL_TRIANGLES, 0, tree_verts, tree_count);
 	p = shadow ? p_earth_s : p_earth; common(p, vp, l); u1(p, "cover", 1.f); u1(p, "rise", 1.f); glBindVertexArray(east.vao); glDrawElements(GL_TRIANGLES, east.count, GL_UNSIGNED_INT, nullptr);
 	if(l.walls > .01f) { u1(p, "rise", l.walls); glBindVertexArray(west.vao); glDrawElements(GL_TRIANGLES, west.count, GL_UNSIGNED_INT, nullptr); }
+	if(shadow && land_vao) { common(p_ground_s, vp, l); u1(p_ground_s, "extent", 1.f); glBindVertexArray(land_vao); glDrawElements(GL_TRIANGLES, ground_near, GL_UNSIGNED_INT, nullptr); }
 }
 
 void renderer::draw(int32_t width, int32_t height, camera const& c, look const& l, GLuint target) {
@@ -416,20 +455,26 @@ void renderer::draw(int32_t width, int32_t height, camera const& c, look const& 
 	auto const& s = skies[std::clamp(l.hour, 0, 3)]; float k = first_frame ? 1.f : .06f; first_frame = false; sky.dir = glm::normalize(glm::mix(sky.dir, glm::normalize(s.dir), k));
 	for(auto m : {&sky_state::sun, &sky_state::up, &sky_state::down, &sky_state::top, &sky_state::low}) sky.*m = glm::mix(sky.*m, s.*m, k); for(auto m : {&sky_state::sun_i, &sky_state::hemi_i, &sky_state::night}) sky.*m = glm::mix(sky.*m, s.*m, k);
 
-	float h = std::max(6.f, std::sin(c.pitch) * c.distance), back = std::cos(c.pitch) * c.distance; glm::vec3 mid(c.x, std::min(14.f, h * .4f), -c.y); eye = glm::vec3(c.x - std::sin(c.heading) * back, h, -c.y + std::cos(c.heading) * back);
+	float h = std::max(6.f, std::sin(c.pitch) * c.distance), back = std::cos(c.pitch) * c.distance; float foot = hills.at(c.x, c.y); glm::vec3 mid(c.x, foot + std::min(14.f, h * .4f), -c.y); eye = glm::vec3(c.x - std::sin(c.heading) * back, foot + h, -c.y + std::cos(c.heading) * back);
+	eye.y = std::max(eye.y, hills.at(eye.x, -eye.z) + 6.f); // never inside a hill
 	float near_z = std::clamp(c.distance * .015f, .8f, 40.f); auto view = glm::lookAt(eye, mid, glm::vec3(0.f, 1.f, 0.f)); auto vp = glm::perspective(.733f, float(width) / float(height), near_z, 26000.f) * view; seen = vp; fog_near = std::clamp(c.distance * .9f, 700.f, 4500.f); fog_far = std::clamp(c.distance * 2.f + 6000.f, 6000.f, 14000.f);
 
 	GLboolean had_depth = glIsEnabled(GL_DEPTH_TEST), had_cull = glIsEnabled(GL_CULL_FACE), had_blend = glIsEnabled(GL_BLEND); GLint func = 0, active = 0; glGetIntegerv(GL_DEPTH_FUNC, &func); glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
 	glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_TRUE); glDepthRange(0., 1.); glDisable(GL_CULL_FACE); glDisable(GL_BLEND);
 
-	float r = std::clamp(c.distance * 1.15f, 260.f, 3000.f), px = 8.f * r / float(shadow_size); glm::vec3 look_at(c.x + std::sin(c.heading) * r * .25f, 0.f, -c.y - std::cos(c.heading) * r * .25f); look_at = glm::floor(look_at / px) * px;
-	shadow_vp = glm::ortho(-r, r, -r, r, 200.f, 9000.f) * glm::lookAt(look_at + sky.dir * 4000.f, look_at, glm::vec3(0.f, 1.f, 0.f)); glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, 0);
+	float r = std::clamp(c.distance * 1.15f, 260.f, 3000.f), px = 8.f * r / float(shadow_size); glm::vec3 look_at(c.x + std::sin(c.heading) * r * .25f, foot, -c.y - std::cos(c.heading) * r * .25f); look_at = glm::floor(look_at / px) * px;
+	shadow_vp = glm::ortho(-r, r, -r, r, 200.f, 9000.f) * glm::lookAt(look_at + sky.dir * 4000.f, look_at, glm::vec3(0.f, 1.f, 0.f)); glActiveTexture(GL_TEXTURE7); glBindTexture(GL_TEXTURE_2D, relief_tex); glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, 0);
 	glBindFramebuffer(GL_FRAMEBUFFER, shadow_fbo); glViewport(0, 0, shadow_size, shadow_size); glClear(GL_DEPTH_BUFFER_BIT); scene(shadow_vp, l, true);
 
 	glBindFramebuffer(GL_FRAMEBUFFER, target); glViewport(0, 0, width, height); glClear(GL_DEPTH_BUFFER_BIT); glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D, shadow_tex); glActiveTexture(GL_TEXTURE6); glBindTexture(GL_TEXTURE_2D, lamp_map); scene(vp, l, false);
 	bool lamps = l.gas > .01f && lamp_count > 0; if(lamps) { common(p_lamp, vp, l); set_scars(p_lamp, l); glBindVertexArray(lamp_vao); glDrawArraysInstanced(GL_TRIANGLES, 0, lamp_verts, lamp_count); }
 	common(p_ground, vp, l); set_scars(p_ground, l); char const* names[] = {"land", "town", "mask", "outer"}; for(int i = 0; i < 4; ++i) { glActiveTexture(GLenum(GL_TEXTURE0 + i)); glBindTexture(GL_TEXTURE_2D, tex[i]); ui(p_ground, names[i], i); } glActiveTexture(GL_TEXTURE5); glBindTexture(GL_TEXTURE_2D, tex[4]); ui(p_ground, "zone", 5);
-	glBindVertexArray(sheet_vao); u1(p_ground, "extent", half_size); ui(p_ground, "wide", 0); glDrawArrays(GL_TRIANGLES, 0, 6); u1(p_ground, "extent", 22000.f); ui(p_ground, "wide", 1); glDrawArrays(GL_TRIANGLES, 0, 6);
+	u1(p_ground, "hole", 3399.5f); glVertexAttrib1f(1, 0.f); glVertexAttrib2f(2, 0.f, 0.f);
+	if(land_vao) { // hills near and far, and flat land out to the horizon
+		glBindVertexArray(land_vao); u1(p_ground, "extent", 1.f); ui(p_ground, "wide", 0); glDrawElements(GL_TRIANGLES, ground_near, GL_UNSIGNED_INT, nullptr);
+		ui(p_ground, "wide", 1); glDrawElements(GL_TRIANGLES, ground_all - ground_near, GL_UNSIGNED_INT, reinterpret_cast<void*>(size_t(ground_near) * 4)); u1(p_ground, "hole", city_land::wide_half - .5f); glBindVertexArray(sheet_vao);
+	} else { glBindVertexArray(sheet_vao); u1(p_ground, "extent", half_size); ui(p_ground, "wide", 0); glDrawArrays(GL_TRIANGLES, 0, 6); }
+	u1(p_ground, "extent", 22000.f); ui(p_ground, "wide", 1); glDrawArrays(GL_TRIANGLES, 0, 6);
 	common(p_sky, vp, l); um(p_sky, "inv", glm::inverse(vp)); u3(p_sky, "eye_pos", eye); glBindVertexArray(empty_vao); glDrawArrays(GL_TRIANGLES, 0, 3);
 
 	bool glowing = lamps && sky.night > .01f;
@@ -442,7 +487,7 @@ void renderer::draw(int32_t width, int32_t height, camera const& c, look const& 
 		glDrawArraysInstanced(GL_TRIANGLES, 0, 6, GLsizei(smoke.size() * 16)); glDepthMask(GL_TRUE); glDisable(GL_BLEND); glBlendFuncSeparate(GLenum(sr), GLenum(dr), GLenum(sa), GLenum(da)); glBindBuffer(GL_ARRAY_BUFFER, 0);
 	}
 
-	for(int i = 0; i < 7; ++i) { glActiveTexture(GLenum(GL_TEXTURE0 + i)); glBindTexture(GL_TEXTURE_2D, 0); } glActiveTexture(GLenum(active)); glBindVertexArray(0); glUseProgram(0); glDepthFunc(GLenum(func)); glClear(GL_DEPTH_BUFFER_BIT);
+	for(int i = 0; i < 8; ++i) { glActiveTexture(GLenum(GL_TEXTURE0 + i)); glBindTexture(GL_TEXTURE_2D, 0); } glActiveTexture(GLenum(active)); glBindVertexArray(0); glUseProgram(0); glDepthFunc(GLenum(func)); glClear(GL_DEPTH_BUFFER_BIT);
 	if(!had_depth) glDisable(GL_DEPTH_TEST); if(had_cull) glEnable(GL_CULL_FACE); if(had_blend) glEnable(GL_BLEND);
 }
 

@@ -1,0 +1,52 @@
+name: City shapes
+
+# Checks the shapes and hills of invented towns and draws some of them, all without the game.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['src/city/city_g*', 'src/city/city_life.*', 'src/city/city_relief.hpp', 'src/city/city_size.hpp', 'tools/city_shapes/**', 'tools/city_gen/**', '.github/workflows/city-shapes.yml']
+
+concurrency:
+  group: city-shapes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        sparse-checkout: |
+          src/city
+          tools
+    - run: clang++ -std=c++20 -O2 -Wall -Wextra -Werror=shadow -Wno-shadow-uncaptured-local -I src/city tools/city_gen/city_gen_test.cpp src/city/city_gen.cpp -pthread -o city_gen_test # clang, as the game is built with
+    - run: ./city_gen_test check 1 240
+
+  pictures:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        sparse-checkout: |
+          src/city
+          tools
+    - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libglew-dev libglm-dev libglfw3-dev libgl1-mesa-dri xvfb xauth python3-pil
+    - run: clang++ -std=c++20 -O2 -Wall -Wextra -Werror=shadow -Wno-shadow-uncaptured-local -I src/city -I /usr/include/GL tools/city_shapes/city_shapes.cpp src/city/city_gen.cpp src/city/city_gl.cpp src/city/city_life.cpp -pthread -lglfw -lGLEW -lGL -o city_shapes
+    - name: Draw
+      run: |
+        mkdir -p look
+        export LIBGL_ALWAYS_SOFTWARE=1
+        for k in 0 1 2 3; do xvfb-run -a ./city_shapes tools/city_shapes/shapes.txt look 4 $k > $k.log 2>&1 || echo FAILED >> $k.log & done
+        wait; cat *.log
+        python3 - <<'P'
+        import glob, os
+        from PIL import Image
+        for f in glob.glob('look/*.ppm'):
+            Image.open(f).save(f[:-3] + 'png'); os.remove(f)
+        P
+        if grep -q FAILED *.log; then exit 1; fi
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: city-shapes
+        path: look

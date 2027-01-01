@@ -10,6 +10,7 @@
 #include "glm/glm.hpp"
 #include "glm/gtc/matrix_transform.hpp"
 #include "glm/gtc/type_ptr.hpp"
+#include "city_relief.hpp"
 
 namespace city_view {
 
@@ -82,7 +83,7 @@ public:
 		return message;
 	}
 	// Lamps are metres east and north of the middle. The mask and the zones say when the ground under each is built over.
-	bool load(char const* data, size_t size, picture land, picture town, picture mask, picture far_land, picture zone, std::vector<glm::vec2> const& lamps);
+	bool load(char const* data, size_t size, picture land, picture town, picture mask, picture far_land, picture zone, std::vector<glm::vec2> const& lamps, city_land::relief const& lie = {}); // without a relief the land is flat
 	int32_t set_model(int32_t id, pile const& p); // id -1 makes a new one
 	void draw(int32_t width, int32_t height, camera const& c, look const& l, GLuint target);
 	void unload();
@@ -115,8 +116,11 @@ private:
 	GLuint sheet_vao = 0, empty_vao = 0;
 	GLuint smoke_vao = 0, smoke_vbo = 0;
 	GLuint tex[5] = {0, 0, 0, 0, 0};
+	city_land::relief hills;
+	GLuint relief_tex = 0, land_vao = 0, land_vbo = 0, land_ibo = 0;
+	GLsizei ground_near = 0, ground_all = 0;
 	GLuint shadow_fbo = 0, shadow_tex = 0;
-	GLuint p_town = 0, p_tree = 0, p_earth = 0, p_ground = 0, p_sky = 0, p_smoke = 0, p_lamp = 0, p_glow = 0, p_town_s = 0, p_tree_s = 0, p_earth_s = 0;
+	GLuint p_town = 0, p_tree = 0, p_earth = 0, p_ground = 0, p_sky = 0, p_smoke = 0, p_lamp = 0, p_glow = 0, p_town_s = 0, p_tree_s = 0, p_earth_s = 0, p_ground_s = 0;
 	bool first_frame = true;
 	struct sky_state {
 		glm::vec3 dir, sun, up, down, top, low;
@@ -125,6 +129,7 @@ private:
 
 	GLuint program(char const* vs, char const* fs);
 	GLuint make_texture(picture p, bool srgb);
+	void make_land();
 	void make_trees(int16_t const* t, size_t n);
 	void make_lamps(std::vector<glm::vec2> const& lamps, picture mask, picture zone);
 	void make_earth(earthwork& e, int16_t const* v, size_t nv, uint32_t const* ix, size_t ni);
